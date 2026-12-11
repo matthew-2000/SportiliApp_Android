@@ -1,17 +1,13 @@
 package com.matthew.sportiliapp.scheda
 
 import android.widget.Toast
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowForward
-import androidx.compose.material.icons.automirrored.filled.Send
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -19,10 +15,8 @@ import androidx.compose.runtime.livedata.observeAsState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
@@ -37,9 +31,9 @@ import com.matthew.sportiliapp.model.Scheda
 import com.matthew.sportiliapp.model.SchedaChangeRequestSchedule
 import com.matthew.sportiliapp.model.SchedaViewModel
 import com.matthew.sportiliapp.model.WorkoutIssueReport
+import com.matthew.sportiliapp.nativefeatures.WorkoutSurface
 import com.matthew.sportiliapp.newadmin.di.ManualInjection
 import com.matthew.sportiliapp.ui.theme.SportiliAppTheme
-import com.matthew.sportiliapp.ui.theme.sportiliStatusColors
 import kotlinx.coroutines.launch
 import java.text.SimpleDateFormat
 import java.util.Calendar
@@ -66,6 +60,8 @@ fun SchedaScreen(navController: NavHostController, viewModel: SchedaViewModel) {
     var isRequesting by remember { mutableStateOf(false) }
     var requestError by remember { mutableStateOf<String?>(null) }
     var showOutsideWindowConfirmation by remember { mutableStateOf(false) }
+    // Read again each time the overview is composed: returning from a day re-enters composition.
+    var lastOpenedDayId by remember { mutableStateOf(WorkoutSurface.lastDayId(context)) }
     val coroutineScope = rememberCoroutineScope()
     val submitReportUseCase = remember { ManualInjection.submitWorkoutIssueReportUseCase }
 
@@ -128,7 +124,12 @@ fun SchedaScreen(navController: NavHostController, viewModel: SchedaViewModel) {
             requestError = requestError,
             onToggleCodeVisibility = { isCodeVisible = !isCodeVisible },
             onRetry = viewModel::refresh,
-            onOpenDay = { id -> scheda?.giorni?.get(id)?.let { com.matthew.sportiliapp.nativefeatures.WorkoutSurface.save(context, id, it) }; navController.navigate("giorno/$id") },
+            lastOpenedDayId = lastOpenedDayId,
+            onOpenDay = { id ->
+                scheda?.giorni?.get(id)?.let { WorkoutSurface.save(context, id, it) }
+                lastOpenedDayId = id
+                navController.navigate("giorno/$id")
+            },
             onRequestNewWorkout = {
                 if (!isRequesting) {
                     if (SchedaChangeRequestSchedule.isWithinWindow()) {
@@ -224,7 +225,8 @@ internal fun SchedaOverviewContent(
     onToggleCodeVisibility: () -> Unit,
     onRetry: () -> Unit,
     onOpenDay: (String) -> Unit,
-    onRequestNewWorkout: () -> Unit
+    onRequestNewWorkout: () -> Unit,
+    lastOpenedDayId: String? = null
 ) {
     when {
         isLoading && scheda == null -> LoadingState(modifier)
@@ -256,7 +258,8 @@ internal fun SchedaOverviewContent(
             onToggleCodeVisibility = onToggleCodeVisibility,
             onRetry = onRetry,
             onOpenDay = onOpenDay,
-            onRequestNewWorkout = onRequestNewWorkout
+            onRequestNewWorkout = onRequestNewWorkout,
+            lastOpenedDayId = lastOpenedDayId
         )
     }
 }
@@ -275,22 +278,24 @@ private fun WorkoutOverview(
     onToggleCodeVisibility: () -> Unit,
     onRetry: () -> Unit,
     onOpenDay: (String) -> Unit,
-    onRequestNewWorkout: () -> Unit
+    onRequestNewWorkout: () -> Unit,
+    lastOpenedDayId: String?
 ) {
     val days = scheda.giorni.entries.toList()
     val status = workoutStatus(scheda)
+    val nextKey = nextDayKey(days.map { it.key }, lastOpenedDayId)
+    val nextDay = days.firstOrNull { it.key == nextKey }?.let { it.key to it.value }
 
     LazyColumn(
         modifier = modifier.fillMaxSize(),
-        contentPadding = PaddingValues(16.dp),
-        verticalArrangement = Arrangement.spacedBy(16.dp)
+        contentPadding = PaddingValues(start = 16.dp, top = 4.dp, end = 16.dp, bottom = 16.dp),
+        verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
         if (!userName.isNullOrBlank()) {
             item {
                 Text(
                     text = "Ciao, $userName",
-                    style = MaterialTheme.typography.bodyLarge,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    style = MaterialTheme.typography.titleLarge,
                     modifier = Modifier.semantics { heading() }
                 )
             }
@@ -300,70 +305,42 @@ private fun WorkoutOverview(
         } else if (errorMessage != null) {
             item { InlineError(onRetry) }
         }
-        item { WorkoutSummary(scheda) }
         item {
-            WorkoutStatusCard(
+            WorkoutProgressCard(
+                scheda = scheda,
                 status = status,
-                remainingTime = scheda.tempoRimanente(),
-                openDayLabel = days.firstOrNull()?.value?.name?.takeIf { it.isNotBlank() }?.let { "Apri $it" } ?: "Apri primo allenamento",
+                nextDay = nextDay,
                 isRequesting = isRequesting,
                 requestError = requestError,
-                onPrimaryAction = when (status) {
-                    WorkoutStatus.Expired -> onRequestNewWorkout
-                    WorkoutStatus.Active, WorkoutStatus.Expiring -> {
-                        {
-                            days.firstOrNull()?.key?.let(onOpenDay)
-                            Unit
-                        }
-                    }
-                    WorkoutStatus.Requested -> null
-                }
+                onOpenDay = onOpenDay,
+                onRequestNewWorkout = onRequestNewWorkout
             )
         }
         item {
-            Text(
-                text = "Allenamenti",
-                style = MaterialTheme.typography.titleMedium,
-                modifier = Modifier.semantics { heading() }
-            )
+            Row(
+                modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.Bottom
+            ) {
+                Text(
+                    text = "Allenamenti",
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Bold,
+                    modifier = Modifier.semantics { heading() }
+                )
+                Text(
+                    text = if (days.size == 1) "1 giorno" else "${days.size} giorni",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
         }
-        items(days, key = { it.key }) { (key, day) ->
-            GiornoItem(day) { onOpenDay(key) }
+        itemsIndexed(days, key = { _, entry -> entry.key }) { index, (key, day) ->
+            DayCard(position = index + 1, giorno = day, isLastOpened = key == lastOpenedDayId) { onOpenDay(key) }
         }
         item {
             UserCodeCard(userCode, isCodeVisible, onToggleCodeVisibility)
         }
-    }
-}
-
-@OptIn(ExperimentalLayoutApi::class)
-@Composable
-private fun WorkoutSummary(scheda: Scheda) {
-    Surface(
-        modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(16.dp),
-        tonalElevation = 1.dp
-    ) {
-        FlowRow(
-            modifier = Modifier.fillMaxWidth().padding(16.dp),
-            horizontalArrangement = Arrangement.spacedBy(24.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp)
-        ) {
-            SummaryItem("Inizio", formatWorkoutDate(scheda.dataInizio), Modifier.widthIn(min = 128.dp))
-            SummaryItem(
-                "Durata",
-                "${scheda.durata} ${if (scheda.durata == 1) "settimana" else "settimane"}",
-                Modifier.widthIn(min = 128.dp)
-            )
-        }
-    }
-}
-
-@Composable
-private fun SummaryItem(label: String, value: String, modifier: Modifier = Modifier) {
-    Column(modifier = modifier, verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        Text(label, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        Text(value, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold)
     }
 }
 
@@ -378,95 +355,6 @@ internal fun workoutStatus(scheda: Scheda, now: Date = Date()): WorkoutStatus {
         add(Calendar.DAY_OF_YEAR, -7)
     }.time
     return if (!now.before(warningStart)) WorkoutStatus.Expiring else WorkoutStatus.Active
-}
-
-private data class StatusVisuals(
-    val title: String,
-    val message: String,
-    val action: String?,
-    val icon: ImageVector,
-    val container: Color,
-    val foreground: Color
-)
-
-@Composable
-private fun statusVisuals(status: WorkoutStatus): StatusVisuals {
-    val colors = MaterialTheme.sportiliStatusColors
-    return when (status) {
-        WorkoutStatus.Active -> StatusVisuals(
-            "Scheda attiva", "Scegli un allenamento qui sotto.", "Apri allenamento",
-            Icons.Filled.CheckCircle, colors.successContainer, colors.onSuccessContainer
-        )
-        WorkoutStatus.Expiring -> StatusVisuals(
-            "Scheda in scadenza", "Termina a breve.", "Apri allenamento",
-            Icons.Filled.Warning, colors.warningContainer, colors.onWarningContainer
-        )
-        WorkoutStatus.Expired -> StatusVisuals(
-            "Scheda terminata", "Chiedi al trainer una nuova scheda.", "Richiedi nuova scheda",
-            Icons.Filled.Warning, MaterialTheme.colorScheme.errorContainer,
-            MaterialTheme.colorScheme.onErrorContainer
-        )
-        WorkoutStatus.Requested -> StatusVisuals(
-            "Richiesta inviata", SchedaChangeRequestSchedule.sentMessage, null,
-            Icons.AutoMirrored.Filled.Send, colors.infoContainer, colors.onInfoContainer
-        )
-    }
-}
-
-@Composable
-private fun WorkoutStatusCard(
-    status: WorkoutStatus,
-    remainingTime: String,
-    openDayLabel: String,
-    isRequesting: Boolean,
-    requestError: String?,
-    onPrimaryAction: (() -> Unit)?
-) {
-    val visuals = statusVisuals(status)
-    val actionLabel = if (status == WorkoutStatus.Active || status == WorkoutStatus.Expiring) openDayLabel else visuals.action
-    Surface(
-        modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(16.dp),
-        color = visuals.container,
-        contentColor = visuals.foreground
-    ) {
-        Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            Row(
-                modifier = Modifier.semantics(mergeDescendants = true) { heading() },
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
-                Icon(visuals.icon, contentDescription = null)
-                Text(visuals.title, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold)
-            }
-            if (status == WorkoutStatus.Expired || status == WorkoutStatus.Requested) {
-                Text(visuals.message, style = MaterialTheme.typography.bodySmall)
-            }
-            if (status == WorkoutStatus.Active || status == WorkoutStatus.Expiring) {
-                Text(remainingTime, style = MaterialTheme.typography.bodySmall)
-            }
-            if (actionLabel != null && onPrimaryAction != null) {
-                Button(
-                    onClick = onPrimaryAction,
-                    enabled = !isRequesting,
-                    modifier = Modifier.fillMaxWidth().padding(top = 2.dp)
-                ) {
-                    if (isRequesting) {
-                        CircularProgressIndicator(
-                            modifier = Modifier.size(18.dp),
-                            strokeWidth = 2.dp,
-                            color = MaterialTheme.colorScheme.onPrimary
-                        )
-                        Spacer(Modifier.width(8.dp))
-                    }
-                    Text(if (isRequesting) "Invio in corso…" else actionLabel)
-                }
-            }
-            if (!requestError.isNullOrBlank()) {
-                Text(requestError, style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.SemiBold)
-            }
-        }
-    }
 }
 
 @Composable
@@ -624,42 +512,6 @@ private fun UserCodeCard(code: String, isCodeVisible: Boolean, onToggleCodeVisib
             TextButton(onClick = onToggleCodeVisibility, enabled = hasCode) {
                 Text(if (isCodeVisible) "Nascondi" else "Mostra")
             }
-        }
-    }
-}
-
-@Composable
-fun GiornoItem(giorno: Giorno, onClick: () -> Unit) {
-    val groups = getGruppiString(giorno)
-    val exerciseCount = giorno.gruppiMuscolari.values.sumOf { it.esercizi.size }
-    val exerciseCountLabel = if (exerciseCount == 1) "1 esercizio" else "$exerciseCount esercizi"
-    Surface(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clickable(role = Role.Button, onClick = onClick)
-            .semantics(mergeDescendants = true) {
-                contentDescription = buildString {
-                    append(giorno.name)
-                    if (groups.isNotBlank()) append(". $groups")
-                    append(". $exerciseCountLabel")
-                }
-            },
-        shape = MaterialTheme.shapes.medium,
-        color = MaterialTheme.colorScheme.surface,
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
-    ) {
-        Row(
-            modifier = Modifier.fillMaxWidth().padding(16.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Text(giorno.name, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
-                if (groups.isNotBlank()) {
-                    Text(groups, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                }
-                Text(exerciseCountLabel, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
-            }
-            Icon(Icons.AutoMirrored.Filled.ArrowForward, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
         }
     }
 }

@@ -68,7 +68,7 @@ class S11NavigationTest {
         back(); scrollTo("Registra peso"); compose.onNodeWithText("Registra peso").performClick()
         compose.onNodeWithText("Peso (kg)").performTextReplacement("47,5"); capture("weight-keyboard")
         compose.onNodeWithText("Salva").performScrollTo().performClick()
-        scrollTo("Ultimo peso: 47.5 kg"); compose.onAllNodesWithText("Ultimo peso: 47.5 kg")[0].assertExists(); capture("weight-saved")
+        scrollTo("47.5 kg"); compose.onAllNodesWithText("47.5 kg")[0].assertExists(); capture("weight-saved")
         compose.onNode(hasScrollToNodeAction()).performScrollToNode(hasContentDescription("Note personali. Apri editor"))
         compose.onNodeWithContentDescription("Note personali. Apri editor").performScrollTo().performClick()
         compose.onNodeWithText("Nota personale").performTextReplacement("Nota locale S11"); capture("notes-keyboard")

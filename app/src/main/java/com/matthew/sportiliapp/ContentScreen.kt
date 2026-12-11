@@ -13,9 +13,11 @@ import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.layout.*
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Home
+import com.matthew.sportiliapp.ui.theme.DumbbellIcon
 import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material3.Badge
+import androidx.compose.material3.BadgedBox
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -38,7 +40,16 @@ import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.matthew.sportiliapp.avvisi.AlertsFeedUiState
+import com.matthew.sportiliapp.avvisi.AlertsFeedViewModel
+import com.matthew.sportiliapp.avvisi.AlertsFeedViewModelFactory
+import com.matthew.sportiliapp.avvisi.AlertsSeenStore
 import com.matthew.sportiliapp.avvisi.AvvisiScreen
+import com.matthew.sportiliapp.avvisi.unreadAlertCount
+import com.matthew.sportiliapp.newadmin.di.ManualInjection
+import com.matthew.sportiliapp.ui.theme.sportiliStatusColors
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.platform.LocalContext
 import com.matthew.sportiliapp.model.SchedaViewModel
 import com.matthew.sportiliapp.model.SchedaViewModelFactory
@@ -58,11 +69,27 @@ fun ContentScreen(navController: NavHostController) {
         factory = SchedaViewModelFactory(LocalContext.current.applicationContext)
     )
 
+    val context = LocalContext.current
+    // Shared with the Avvisi tab so the badge and the list use one listener.
+    val alertsViewModel: AlertsFeedViewModel = viewModel(
+        factory = AlertsFeedViewModelFactory(ManualInjection.getAlertsUseCase)
+    )
+    val alertsState by alertsViewModel.uiState.collectAsState()
+    var seenAlertIds by remember { mutableStateOf(AlertsSeenStore.seenIds(context)) }
+    val unreadAlerts = (alertsState as? AlertsFeedUiState.Success)
+        ?.let { unreadAlertCount(it.alerts, seenAlertIds) } ?: 0
+
     ContentNavigation(
         workoutViewModel,
         overview = { SchedaScreen(navController = it, viewModel = workoutViewModel) },
-        alerts = { AvvisiScreen() },
-        settings = { ImpostazioniScreen(navController) }
+        alerts = {
+            AvvisiScreen(
+                viewModel = alertsViewModel,
+                onAlertsShown = { seenAlertIds = AlertsSeenStore.markSeen(context, it) }
+            )
+        },
+        settings = { ImpostazioniScreen(navController) },
+        unreadAlerts = unreadAlerts
     )
     UpdateNoticeHost()
 }
@@ -74,7 +101,8 @@ internal fun ContentNavigation(
     overview: @Composable (NavHostController) -> Unit,
     alerts: @Composable () -> Unit,
     settings: @Composable () -> Unit,
-    exerciseActions: ExerciseDetailActions? = null
+    exerciseActions: ExerciseDetailActions? = null,
+    unreadAlerts: Int = 0
 ) {
     val navController2 = rememberNavController()
     val context = LocalContext.current
@@ -92,7 +120,7 @@ internal fun ContentNavigation(
     }
     if (unavailable) androidx.compose.material3.AlertDialog(onDismissRequest = { unavailable = false }, title = { Text("Giorno non disponibile") }, text = { Text("Scegli un giorno dalla scheda aggiornata.") }, confirmButton = { androidx.compose.material3.TextButton(onClick = { unavailable = false }) { Text("Torna alla scheda") } })
     Scaffold(
-        bottomBar = { ContentBottomNavigation(navController2) },
+        bottomBar = { ContentBottomNavigation(navController2, unreadAlerts) },
         content = { padding ->
             // NavHost per la navigazione tra le schede
             NavHost(
@@ -160,9 +188,9 @@ internal fun bottomNavigationRoute(currentRoute: String?): String? =
     }
 
 @Composable
-internal fun ContentBottomNavigation(navController: NavHostController) {
+internal fun ContentBottomNavigation(navController: NavHostController, unreadAlerts: Int = 0) {
     val items = listOf(
-        BottomNavItem("Scheda", Icons.Filled.Home, "scheda"),
+        BottomNavItem("Scheda", DumbbellIcon, "scheda"),
         BottomNavItem("Avvisi", Icons.Filled.Notifications, "avvisi"),
         BottomNavItem("Impostazioni", Icons.Filled.Settings, "impostazioni")
     )
@@ -170,13 +198,26 @@ internal fun ContentBottomNavigation(navController: NavHostController) {
     NavigationBar {
         items.forEach { item ->
             NavigationBarItem(
-                icon = { Icon(item.icon, contentDescription = null) },
+                icon = {
+                    if (item.route == "avvisi" && unreadAlerts > 0) {
+                        BadgedBox(badge = {
+                            Badge { Text(if (unreadAlerts > 9) "9+" else "$unreadAlerts") }
+                        }) { Icon(item.icon, contentDescription = null) }
+                    } else {
+                        Icon(item.icon, contentDescription = null)
+                    }
+                },
+                modifier = if (item.route == "avvisi" && unreadAlerts > 0) {
+                    Modifier.semantics {
+                        stateDescription = if (unreadAlerts == 1) "1 avviso nuovo" else "$unreadAlerts avvisi nuovi"
+                    }
+                } else Modifier,
                 label = { Text(item.title, style = MaterialTheme.typography.labelSmall, textAlign = TextAlign.Center) },
                 selected = bottomNavigationRoute(entry?.destination?.route) == item.route,
                 colors = NavigationBarItemDefaults.colors(
-                    selectedIconColor = MaterialTheme.colorScheme.background,
-                    selectedTextColor = MaterialTheme.colorScheme.primary,
-                    indicatorColor = MaterialTheme.colorScheme.primary
+                    selectedIconColor = MaterialTheme.sportiliStatusColors.onWarningContainer,
+                    selectedTextColor = MaterialTheme.colorScheme.onSurface,
+                    indicatorColor = MaterialTheme.sportiliStatusColors.warningContainer
                 ),
                 onClick = {
                     navController.navigate(item.route) {
