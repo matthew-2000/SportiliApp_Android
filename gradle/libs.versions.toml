@@ -2,7 +2,7 @@
 agp = "9.4.1"
 coilCompose = "2.7.0"
 firebaseBom = "35.3.0"
-kotlin = "2.2.10"
+kotlin = "2.4.0"
 coreKtx = "1.13.1"
 junit = "4.13.2"
 junitVersion = "1.1.5"
@@ -14,6 +14,7 @@ composeBom = "2025.03.00"
 navigationCompose = "2.7.7"
 runtimeLivedata = "1.6.8"
 gson = "2.10.1"
+mockitoCore = "5.23.0"
 
 [libraries]
 androidx-core-ktx = { group = "androidx.core", name = "core-ktx", version.ref = "coreKtx" }
@@ -37,6 +38,7 @@ kotlinx-coroutines-test = { module = "org.jetbrains.kotlinx:kotlinx-coroutines-t
 androidx-runtime-livedata = { group = "androidx.compose.runtime", name = "runtime-livedata", version.ref = "runtimeLivedata" }
 gson = { module = "com.google.code.gson:gson", version.ref = "gson" }
 
+mockito-core = { module = "org.mockito:mockito-core", version.ref = "mockitoCore" }
 firebase-auth = { group = "com.google.firebase", name = "firebase-auth" }
 firebase-database = { group = "com.google.firebase", name = "firebase-database" }
 kotlinx-coroutines-play-services = { module = "org.jetbrains.kotlinx:kotlinx-coroutines-play-services", version.ref = "kotlinxCoroutines" }
