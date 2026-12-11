@@ -121,7 +121,7 @@ fun SchedaScreen(navController: NavHostController, viewModel: SchedaViewModel) {
             onRetry = viewModel::refresh,
             lastOpenedDayId = lastOpenedDayId,
             onOpenDay = { id ->
-                scheda?.giorni?.get(id)?.let { WorkoutSurface.save(context, id, it) }
+                scheda?.giorni?.get(id)?.let { WorkoutSurface.save(context, id, it, scheda) }
                 lastOpenedDayId = id
                 navController.navigate("giorno/$id")
             },

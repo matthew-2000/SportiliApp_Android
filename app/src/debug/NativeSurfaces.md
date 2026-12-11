@@ -2,7 +2,7 @@
 
 ## Uso e comportamento
 
-Aprire il timer dall’esercizio e toccare Avvia. Il parser della durata resta quello esistente. La scadenza e la durata sono salvate nelle preferenze locali; il timer continua chiudendo la schermata. La notifica mostra il countdown nativo e le azioni Interrompi e +30 sec. Pausa/Reimposta cancellano l’allarme e la notifica. La schermata aperta ritrova il timer e rileva le azioni eseguite dalla notifica.
+Aprire il timer dall’esercizio e toccare Avvia. Il parser della durata resta quello esistente. La scadenza e la durata sono salvate nelle preferenze locali; il timer continua chiudendo la schermata. La notifica mostra il countdown nativo e le azioni +15″ e Fine. Pausa/Reimposta cancellano l’allarme e la notifica. La schermata aperta ritrova il timer e rileva le azioni eseguite dalla notifica.
 
 Consentire le notifiche quando richiesto. Se negate o se il canale Fine recupero è disattivato, il timer spiega che l’avviso non è attivo. Il collegamento Sveglie e promemoria permette di autorizzare gli allarmi precisi; altrimenti resta un allarme non preciso con un messaggio esplicito sul possibile ritardo. Non sono usati servizi foreground, audio continuo o cicli in background. Il countdown visibile e l’allarme finale sono separati. La notifica del countdown ha una scadenza di visualizzazione, per evitare tempi negativi quando l’avviso finale ritarda.
 
@@ -19,7 +19,7 @@ Suono e vibrazione dipendono dal canale notifiche e dalle impostazioni di sistem
 ## Verifiche e riproduzione
 
 - Build Debug e test unitari esistenti: passati.
-- `NativeSurfaceTest` su Pixel 8, emulatore Android API 34: scadenza, riprogrammazione senza cambiare il termine, vecchio allarme ignorato, +30 secondi, cancellazione, singolo avviso finale, nessuna duplicazione alle letture successive, cambio codice con cancellazione snapshot e rotazione sessione.
+- `NativeSurfaceTest` su Pixel 8, emulatore Android API 34: scadenza, riprogrammazione senza cambiare il termine, vecchio allarme ignorato, +15 secondi, cancellazione, singolo avviso finale, nessuna duplicazione alle letture successive, cambio codice con cancellazione snapshot e rotazione sessione.
 - Verificato anche l’allarme realmente consegnato dal sistema senza schermata timer aperta, con accesso agli allarmi precisi. Countdown osservato nella tendina notifiche con app in background.
 - Eseguito con POST_NOTIFICATIONS consentito e negato. Non autentica utenti né istanzia repository Firebase; tutte le fixture sono locali.
 - Per eseguire i controlli: `./gradlew :app:installDebug :app:installDebugAndroidTest`, poi `adb shell am instrument -w -e class com.matthew.sportiliapp.nativefeatures.NativeSurfaceTest com.matthew.sportiliapp.test/androidx.test.runner.AndroidJUnitRunner`. Impostare il permesso notifiche nell’emulatore prima di ogni variante.
@@ -38,7 +38,7 @@ Suono e vibrazione dipendono dal canale notifiche e dalle impostazioni di sistem
 
 - Widget con palette chiara/scura dell’app, titolo del giorno, conteggio con singolare/plurale e indicazione «Apri scheda». Lo stato senza dati invita a scegliere un giorno nell’app.
 - Layout regolare e compatto: su Android 12+ il launcher sceglie il RemoteViews adatto allo spazio; sulle versioni precedenti viene aggiornato al ridimensionamento. I widget già installati con altezza ridotta continuano a usare il formato compatto. I cambiamenti di configurazione aggiornano i widget.
-- Notifiche di sistema con icona dedicata, colore dell’app, nome dell’esercizio e avviso finale più leggibile. Countdown, canali esistenti, permessi, scadenza e azioni Interrompi/+30 sec restano quelli nativi. Il nome dell’esercizio è solo un campo locale aggiuntivo, cancellato al cambio di sessione.
+- Notifiche di sistema con icona dedicata, colore dell’app, nome dell’esercizio e avviso finale più leggibile. Countdown, canali esistenti, permessi, scadenza e azioni +15″/Fine restano quelli nativi. Il nome dell’esercizio è solo un campo locale aggiuntivo, cancellato al cambio di sessione.
 - Versione 2.0.3 (36): build Debug e bundle Release riusciti, 60 test unitari e tre controlli NativeSurfaceTest passati. I controlli strumentali sono stati ripetuti dopo errori di temporizzazione durante i rallentamenti dell’emulatore.
 - I tre controlli NativeSurfaceTest passano su Pixel 8 / API 34: rendering reale RemoteViews nei due formati e temi, stato vuoto e cancellazione del giorno precedente, durata, azioni, metadati dell’esercizio e singolo avviso finale. I controlli attendono la pubblicazione asincrona del NotificationManager prima di leggere l’avviso.
 - Nel controllo visivo il primo emulatore ha mostrato ANR anche del launcher e del sistema, con saturazione CPU. Dopo riavvio completo con renderer software, countdown in background e singolo avviso finale verificati senza nuovi ANR. Questo controllo non sostituisce una prova su telefono fisico.

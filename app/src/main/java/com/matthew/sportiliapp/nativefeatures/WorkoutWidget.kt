@@ -10,22 +10,28 @@ import android.widget.RemoteViews
 import com.matthew.sportiliapp.MainActivity
 import com.matthew.sportiliapp.R
 import com.matthew.sportiliapp.model.Giorno
+import com.matthew.sportiliapp.model.Scheda
+import com.matthew.sportiliapp.scheda.workoutProgress
 
 object WorkoutSurface {
     private fun prefs(c: Context) = c.getSharedPreferences("workout_surface", Context.MODE_PRIVATE)
-    fun save(c: Context, id: String, day: Giorno) {
-        prefs(c).edit().putString("id", id).putString("name", day.name).putInt("count", day.gruppiMuscolari.values.sumOf { it.esercizi.size }).commit()
+    fun save(c: Context, id: String, day: Giorno, scheda: Scheda? = null) {
+        val week = scheda?.let { workoutProgress(it) }?.let { "Sett. ${it.currentWeek} di ${it.totalWeeks}" }
+        prefs(c).edit().putString("id", id).putString("name", day.name).putInt("count", day.gruppiMuscolari.values.sumOf { it.esercizi.size })
+            .putString("groups", day.gruppiMuscolari.values.joinToString(", ") { it.nome })
+            .apply { if (week != null) putString("week", week) else remove("week") }
+            .commit()
         refresh(c)
     }
     fun clear(c: Context) { prefs(c).edit().clear().putString("session", java.util.UUID.randomUUID().toString()).commit(); RestTimer.clear(c); refresh(c) }
     fun session(c: Context): String? = prefs(c).getString("session", null)
     /** The day last opened from the card, also shown by the widget. */
     fun lastDayId(c: Context): String? = prefs(c).getString("id", null)
-    fun update(c: Context, days: Map<String, Giorno>?) {
+    fun update(c: Context, scheda: Scheda?) {
         val id = prefs(c).getString("id", null) ?: return
-        val day = days?.get(id)
-        if (day == null) { prefs(c).edit().remove("id").remove("name").remove("count").commit(); refresh(c) }
-        else save(c, id, day)
+        val day = scheda?.giorni?.get(id)
+        if (day == null) { prefs(c).edit().remove("id").remove("name").remove("count").remove("groups").remove("week").commit(); refresh(c) }
+        else save(c, id, day, scheda)
     }
     fun refresh(c: Context) { val m = AppWidgetManager.getInstance(c); WorkoutWidget().onUpdate(c, m, m.getAppWidgetIds(ComponentName(c, WorkoutWidget::class.java))) }
 }
@@ -57,13 +63,20 @@ class WorkoutWidget : AppWidgetProvider() {
         val title = p.getString("name", null)?.takeIf { it.isNotBlank() && id != null }
             ?: c.getString(R.string.widget_empty_title)
         val count = p.getInt("count", 0)
+        val exercises = c.resources.getQuantityString(R.plurals.widget_exercise_count, count, count)
+        val groups = p.getString("groups", null)?.takeIf { it.isNotBlank() }
         val detail = if (id == null) c.getString(R.string.widget_empty_detail)
-            else c.resources.getQuantityString(R.plurals.widget_exercise_count, count, count)
+            else listOfNotNull(groups, exercises).joinToString(" · ")
+        val week = p.getString("week", null)?.takeIf { id != null }
         val view = RemoteViews(c.packageName, if (compact) R.layout.workout_widget_compact else R.layout.workout_widget)
         view.setTextViewText(R.id.widget_title, title)
         view.setTextViewText(R.id.widget_detail, detail)
         view.setTextViewText(R.id.widget_action, c.getString(if (id == null) R.string.widget_open_app else R.string.widget_open))
-        view.setContentDescription(R.id.widget_root, "$title. $detail. ${c.getString(if (id == null) R.string.widget_open_app else R.string.widget_open)}")
+        if (!compact) {
+            view.setTextViewText(R.id.widget_week, week.orEmpty())
+            view.setViewVisibility(R.id.widget_week, if (week == null) android.view.View.GONE else android.view.View.VISIBLE)
+        }
+        view.setContentDescription(R.id.widget_root, "$title. $detail. ${week?.let { "$it. " }.orEmpty()}${c.getString(if (id == null) R.string.widget_open_app else R.string.widget_open)}")
         val open = Intent(c, MainActivity::class.java).putExtra("workout_day", id)
             .putExtra("workout_widget", true).putExtra("workout_session", WorkoutSurface.session(c))
         view.setOnClickPendingIntent(R.id.widget_root, PendingIntent.getActivity(c, widget, open,

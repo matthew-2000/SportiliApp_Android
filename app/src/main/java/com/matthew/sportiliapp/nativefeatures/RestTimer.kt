@@ -74,8 +74,11 @@ object RestTimer {
         val b = NotificationCompat.Builder(c, if (finished) "rest_finished" else "rest_running")
             .setSmallIcon(R.drawable.ic_rest_timer)
             .setColor(c.getColor(R.color.widget_accent))
-            .setContentTitle(if (finished) "Recupero terminato" else "Recupero in corso")
-            .setContentText(exercise ?: detail)
+            // Same layout as the app's timer: exercise first, then the state; the countdown is the chronometer.
+            .setSubText("Recupero")
+            .setContentTitle(if (finished) "Recupero terminato" else exercise ?: "Recupero in corso")
+            .setContentText(if (finished) exercise ?: detail else "Tempo rimanente · tocca per aprire il timer")
+            .setColorized(false)
             .setContentIntent(open)
             .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
             .setCategory(if (finished) NotificationCompat.CATEGORY_REMINDER else NotificationCompat.CATEGORY_PROGRESS)
@@ -87,8 +90,8 @@ object RestTimer {
         } else {
             b.setTimeoutAfter((end - System.currentTimeMillis()).coerceAtLeast(1))
                 .setWhen(end).setShowWhen(true).setUsesChronometer(true).setChronometerCountDown(true).setOngoing(true)
-                .addAction(R.drawable.ic_rest_stop, "Interrompi", action(c, "stop"))
-                .addAction(R.drawable.ic_rest_add, "+30 sec", action(c, "extend"))
+                .addAction(R.drawable.ic_rest_add, "+15″", action(c, "extend"))
+                .addAction(R.drawable.ic_rest_stop, "Fine", action(c, "stop"))
         }
         try { manager.notify(ID, b.build()) } catch (_: SecurityException) { /* UI explains denied notifications. */ }
     }
@@ -103,7 +106,7 @@ class RestReceiver : BroadcastReceiver() {
         if (RestTimer.deadline(context) != expected || expected == 0L) return
         when (intent.action) {
             "stop" -> RestTimer.clear(context)
-            "extend" -> if (RestTimer.remaining(context) > 0) RestTimer.start(context, RestTimer.remaining(context) + 30, RestTimer.total(context) + 30, RestTimer.exerciseName(context))
+            "extend" -> if (RestTimer.remaining(context) > 0) RestTimer.start(context, RestTimer.remaining(context) + 15, RestTimer.total(context) + 15, RestTimer.exerciseName(context))
             "finish" -> RestTimer.finish(context, expected)
         }
     }
