@@ -49,6 +49,7 @@ import com.matthew.sportiliapp.scheda.ExerciseDetailActions
 import com.matthew.sportiliapp.scheda.EsercizioScreen
 import com.matthew.sportiliapp.scheda.GiornoScreen
 import com.matthew.sportiliapp.scheda.SchedaScreen
+import com.matthew.sportiliapp.update.UpdateNoticeHost
 
 
 @Composable
@@ -63,6 +64,7 @@ fun ContentScreen(navController: NavHostController) {
         alerts = { AvvisiScreen() },
         settings = { ImpostazioniScreen(navController) }
     )
+    UpdateNoticeHost()
 }
 
 /** The production shell and routes; local QA supplies content and in-memory writes. */

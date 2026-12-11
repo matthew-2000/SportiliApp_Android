@@ -44,7 +44,8 @@ beforeEach(async () => {
     fausto: 'fake-local-admin-code',
     users: { 'test-user': user },
     alerts: { 'test-alert': alert },
-    esercizi: { Petto: { Panca: 'Panca' } }
+    esercizi: { Petto: { Panca: 'Panca' } },
+    appConfig: { android: { latestVersionCode: 37 }, ios: { latestBuild: 18 } }
   }));
 });
 
@@ -135,6 +136,13 @@ test('Android member submits a report; anonymous admin reads, resolves and delet
   const adminRef = admin.database().ref(`workoutIssueReports/${ref.key}`);
   await assertSucceeds(adminRef.set({ ...report, resolved: true, resolutionNote: 'Risolto' }));
   await assertSucceeds(adminRef.remove());
+});
+
+test('both clients: signed-in member reads the optional update recommendation', async () => {
+  const android = await assertSucceeds(member.database().ref('appConfig/android/latestVersionCode').once('value'));
+  const ios = await assertSucceeds(member.database().ref('appConfig/ios/latestBuild').once('value'));
+  assert.equal(android.val(), 37);
+  assert.equal(ios.val(), 18);
 });
 
 test('exercise images: Storage read works without Auth and with anonymous Auth', async () => {
