@@ -2,6 +2,7 @@ package com.matthew.sportiliapp.scheda
 
 import android.content.res.Configuration
 import android.widget.Toast
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -271,8 +272,9 @@ fun EsercizioScreen(
                 contentPadding = PaddingValues(16.dp),
                 verticalArrangement = Arrangement.spacedBy(16.dp)
             ) {
-                item {
-                    if (exerciseParts.size > 1) {
+                // Single exercise: picture first, then name. Superset: pick the part, then its picture.
+                if (exerciseParts.size > 1) {
+                    item {
                         Text("Superset · ${exerciseParts.size} parti",
                             style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
                         Text("Seleziona una parte per vedere i suoi pesi e le sue note.", style = MaterialTheme.typography.bodyMedium,
@@ -280,33 +282,40 @@ fun EsercizioScreen(
                             modifier = Modifier.padding(vertical = 8.dp))
                         ExerciseVariationPicker(parts = exerciseParts, selectedIndex = selectedPartIndex,
                             onSelected = { selectedPartIndex = it })
-                    } else ExerciseTitleBlock(title = currentPartName, subtitle = null)
+                    }
+                    item {
+                        ExerciseHeroHeader(imageUrl = imageUrl, title = currentPartName,
+                            subtitle = null, onTap = { isImageFullScreen = true })
+                    }
+                } else {
+                    item {
+                        ExerciseHeroHeader(imageUrl = imageUrl, title = currentPartName,
+                            subtitle = null, onTap = { isImageFullScreen = true })
+                    }
+                    item { ExerciseTitleBlock(title = currentPartName, subtitle = null) }
                 }
                 item {
-                    SectionHeader(title = "Programma")
-                    ElevatedCard(colors = CardDefaults.elevatedCardColors(containerColor = MaterialTheme.colorScheme.surface)) {
-                        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                            ExerciseSerieRow(serie = ex.serie)
-                            ex.riposo?.takeIf { it.isNotBlank() }?.let { rip ->
-                                LabeledRow(label = "Recupero", value = rip)
-                            }
-                            OutlinedButton(onClick = { showTimerSheet = true }) {
-                                Icon(RecoveryTimerIcon, contentDescription = null)
-                                Spacer(Modifier.width(8.dp))
-                                Text("Apri timer di recupero")
-                            }
+                    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                        PrescriptionTiles(serie = ex.serie, riposo = ex.riposo)
+                        Button(
+                            onClick = { showTimerSheet = true },
+                            modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp),
+                            shape = RoundedCornerShape(16.dp)
+                        ) {
+                            Icon(RecoveryTimerIcon, contentDescription = null)
+                            Spacer(Modifier.width(10.dp))
+                            Text("Apri timer di recupero", fontWeight = FontWeight.Bold)
                         }
                     }
                 }
-                item {
-                    ExerciseHeroHeader(imageUrl = imageUrl, title = currentPartName,
-                        subtitle = null, onTap = { isImageFullScreen = true })
-                }
                 ex.notePT?.takeIf { it.isNotBlank() }?.let { note ->
                     item {
-                        SectionHeader(title = "Indicazioni")
-                        ElevatedCard(colors = CardDefaults.elevatedCardColors(containerColor = MaterialTheme.colorScheme.surface)) {
-                            Column(Modifier.padding(16.dp)) { CoachNotesRow(text = note) }
+                        Surface(
+                            shape = RoundedCornerShape(16.dp),
+                            color = MaterialTheme.colorScheme.surface,
+                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+                        ) {
+                            Column(Modifier.fillMaxWidth().padding(16.dp)) { CoachNotesRow(text = note) }
                         }
                     }
                 }
@@ -353,10 +362,12 @@ fun EsercizioScreen(
                 item {
                     SectionHeader(title = "Pesi registrati")
                     sortedLogs.lastOrNull()?.let { latest ->
-                        Text("${if (sessions.isEmpty()) "Ultimo peso" else "Ultimo peso singolo"}: ${formatWeight(latest.weight)} kg", style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.Bold)
-                        Text(summaryDateFormatter.format(Date(latest.timestamp)), style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        LatestWeightSummary(
+                            label = if (sessions.isEmpty()) "Ultimo peso" else "Ultimo peso singolo",
+                            weight = latest.weight,
+                            previousWeight = sortedLogs.getOrNull(sortedLogs.size - 2)?.weight,
+                            dateText = summaryDateFormatter.format(Date(latest.timestamp))
+                        )
                     }
                     Button(onClick = {
                         if (prescribedReps.isEmpty()) openWeightEntrySheet()

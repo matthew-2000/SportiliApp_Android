@@ -37,7 +37,7 @@ class S05UxTest {
         compose.onNodeWithText("47,5").assertExists()
         outcome("success"); compose.onNodeWithText("Salva").performClick()
         compose.waitForIdle()
-        scrollTo("Registra peso"); compose.onAllNodesWithText("Ultimo peso: 47.5 kg")[0].assertExists()
+        scrollTo("Registra peso"); compose.onAllNodesWithText("47.5 kg")[0].assertExists()
         weight(); inputWeight("50.25"); compose.onNodeWithText("Salva").performClick()
         compose.runOnUiThread { assertEquals(50.25, compose.activity.fixtureModel.userExerciseData.value!!["plank"]!!.weightLogs!!["new-log"]!!.weight!!, 0.0) }
     }

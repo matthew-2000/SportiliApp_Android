@@ -26,11 +26,11 @@ class S04UxTest {
         compose.onNode(hasScrollToNodeAction()).performScrollToNode(hasText(text))
     }
 
-    @Test fun singlePrescriptionPrecedesSeparateImageErrorAndTimerOpens() {
+    @Test fun singleImagePrecedesPrescriptionErrorAndTimerOpens() {
         open("single")
         val prescription = compose.onNodeWithText("3 × 40 secondi").fetchSemanticsNode().boundsInRoot
         val image = compose.onNodeWithContentDescription("Immagine di Plank non disponibile").fetchSemanticsNode().boundsInRoot
-        assertTrue(prescription.bottom < image.top)
+        assertTrue(image.bottom < prescription.top)
         compose.onAllNodesWithText("Plank").assertCountEquals(1)
         compose.onNodeWithText("Immagine non disponibile").assertIsDisplayed()
         compose.onNodeWithText("Apri timer di recupero").performClick()
@@ -60,7 +60,7 @@ class S04UxTest {
     @Test fun doubleIsCombinationAndKeepsEntireLongName() {
         open("double")
         compose.onNodeWithText("Superset · 2 parti").assertIsDisplayed()
-        compose.onNodeWithText("Esegui tutte le parti in combinazione.").assertIsDisplayed()
+        compose.onNodeWithText("Seleziona una parte per vedere i suoi pesi e le sue note.").assertIsDisplayed()
         compose.onNodeWithText(s04Names[1]).assertExists()
         compose.onNodeWithText("Variazioni").assertDoesNotExist()
     }

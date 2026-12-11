@@ -19,6 +19,8 @@ object WorkoutSurface {
     }
     fun clear(c: Context) { prefs(c).edit().clear().putString("session", java.util.UUID.randomUUID().toString()).commit(); RestTimer.clear(c); refresh(c) }
     fun session(c: Context): String? = prefs(c).getString("session", null)
+    /** The day last opened from the card, also shown by the widget. */
+    fun lastDayId(c: Context): String? = prefs(c).getString("id", null)
     fun update(c: Context, days: Map<String, Giorno>?) {
         val id = prefs(c).getString("id", null) ?: return
         val day = days?.get(id)

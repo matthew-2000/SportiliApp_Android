@@ -23,6 +23,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
@@ -47,11 +48,17 @@ import java.util.Locale
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun AvvisiScreen() {
-    val viewModel: AlertsFeedViewModel = viewModel(
+fun AvvisiScreen(
+    viewModel: AlertsFeedViewModel = viewModel(
         factory = AlertsFeedViewModelFactory(ManualInjection.getAlertsUseCase)
-    )
+    ),
+    onAlertsShown: (List<Avviso>) -> Unit = {}
+) {
     val state by viewModel.uiState.collectAsState()
+    val shown = state
+    LaunchedEffect(shown) {
+        if (shown is AlertsFeedUiState.Success) onAlertsShown(shown.alerts)
+    }
 
     AvvisiContent(state = state, onRetry = viewModel::retry)
 }
