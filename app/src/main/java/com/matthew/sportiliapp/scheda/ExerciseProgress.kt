@@ -4,6 +4,9 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -34,6 +37,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -372,7 +376,7 @@ private fun StatTile(label: String, value: String, container: Color, content: Co
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 internal fun ProgressChartCard(sessions: List<WorkoutWeightSession>, singles: List<WeightLogRecord>) {
     val metrics = remember(sessions, singles) { availableMetrics(sessions, singles) }
@@ -385,13 +389,21 @@ internal fun ProgressChartCard(sessions: List<WorkoutWeightSession>, singles: Li
     val since = points.firstOrNull()?.let { SimpleDateFormat("MMMM", Locale.ITALIAN).format(Date(it.timestamp)) }
 
     if (stats != null) {
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            StatTile("Record", metricValue(metric, stats.record), MaterialTheme.sportiliStatusColors.warningContainer,
-                MaterialTheme.sportiliStatusColors.onWarningContainer, Modifier.weight(1f))
-            StatTile(since?.let { "Da $it" } ?: "Dall’inizio", stats.change?.let { "${signedKg(it).replace("=", "±0")} kg" } ?: "—",
-                MaterialTheme.sportiliStatusColors.successContainer, MaterialTheme.sportiliStatusColors.onSuccessContainer, Modifier.weight(1f))
-            StatTile("Allenamenti", stats.count.toString(), MaterialTheme.colorScheme.surfaceVariant,
-                MaterialTheme.colorScheme.onSurfaceVariant, Modifier.weight(1f))
+        BoxWithConstraints(Modifier.fillMaxWidth()) {
+            val stack = maxWidth < 320.dp || LocalDensity.current.fontScale >= 1.3f
+            val tiles: @Composable (Modifier) -> Unit = { tileModifier ->
+                StatTile("Record", metricValue(metric, stats.record), MaterialTheme.sportiliStatusColors.warningContainer,
+                    MaterialTheme.sportiliStatusColors.onWarningContainer, tileModifier)
+                StatTile(since?.let { "Da $it" } ?: "Dall’inizio", stats.change?.let { "${signedKg(it).replace("=", "±0")} kg" } ?: "—",
+                    MaterialTheme.sportiliStatusColors.successContainer, MaterialTheme.sportiliStatusColors.onSuccessContainer, tileModifier)
+                StatTile("Allenamenti", stats.count.toString(), MaterialTheme.colorScheme.surfaceVariant,
+                    MaterialTheme.colorScheme.onSurfaceVariant, tileModifier)
+            }
+            if (stack) {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) { tiles(Modifier.fillMaxWidth()) }
+            } else {
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) { tiles(Modifier.weight(1f)) }
+            }
         }
     }
     OutlinedCard {
@@ -414,7 +426,7 @@ internal fun ProgressChartCard(sessions: List<WorkoutWeightSession>, singles: Li
         } else {
             TimeProgressChart(points, metric, selected = selected, onSelect = { selected = it })
         }
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             ProgressRange.entries.forEach { r -> RangePill(r.label, r == range) { range = r } }
         }
     }
