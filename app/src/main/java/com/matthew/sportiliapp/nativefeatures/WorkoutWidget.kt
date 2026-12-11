@@ -15,10 +15,15 @@ import com.matthew.sportiliapp.scheda.workoutProgress
 
 object WorkoutSurface {
     private fun prefs(c: Context) = c.getSharedPreferences("workout_surface", Context.MODE_PRIVATE)
+    /** Remembers the opened day; the widget shows the next one ("Prossimo allenamento"), like Home. */
     fun save(c: Context, id: String, day: Giorno, scheda: Scheda? = null) {
         val week = scheda?.let { workoutProgress(it) }?.let { "Sett. ${it.currentWeek} di ${it.totalWeeks}" }
-        prefs(c).edit().putString("id", id).putString("name", day.name).putInt("count", day.gruppiMuscolari.values.sumOf { it.esercizi.size })
-            .putString("groups", day.gruppiMuscolari.values.joinToString(", ") { it.nome })
+        val nextId = scheda?.let { com.matthew.sportiliapp.scheda.nextDayKey(it.giorni.keys.toList(), id) } ?: id
+        val shown = scheda?.giorni?.get(nextId) ?: day
+        val shownId = if (scheda?.giorni?.get(nextId) != null) nextId else id
+        prefs(c).edit().putString("id", id).putString("widget_id", shownId).putString("name", shown.name)
+            .putInt("count", shown.gruppiMuscolari.values.sumOf { it.esercizi.size })
+            .putString("groups", shown.gruppiMuscolari.values.joinToString(", ") { it.nome })
             .apply { if (week != null) putString("week", week) else remove("week") }
             .commit()
         refresh(c)
@@ -30,7 +35,7 @@ object WorkoutSurface {
     fun update(c: Context, scheda: Scheda?) {
         val id = prefs(c).getString("id", null) ?: return
         val day = scheda?.giorni?.get(id)
-        if (day == null) { prefs(c).edit().remove("id").remove("name").remove("count").remove("groups").remove("week").commit(); refresh(c) }
+        if (day == null) { prefs(c).edit().remove("id").remove("widget_id").remove("name").remove("count").remove("groups").remove("week").commit(); refresh(c) }
         else save(c, id, day, scheda)
     }
     fun refresh(c: Context) { val m = AppWidgetManager.getInstance(c); WorkoutWidget().onUpdate(c, m, m.getAppWidgetIds(ComponentName(c, WorkoutWidget::class.java))) }
@@ -59,7 +64,7 @@ class WorkoutWidget : AppWidgetProvider() {
     /** The same local-only RemoteViews used by launchers and the debug preview. */
     internal fun createViews(c: Context, widget: Int, compact: Boolean): RemoteViews {
         val p = c.getSharedPreferences("workout_surface", Context.MODE_PRIVATE)
-        val id = p.getString("id", null)
+        val id = p.getString("widget_id", null) ?: p.getString("id", null)
         val title = p.getString("name", null)?.takeIf { it.isNotBlank() && id != null }
             ?: c.getString(R.string.widget_empty_title)
         val count = p.getInt("count", 0)

@@ -45,6 +45,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.matthew.sportiliapp.model.Giorno
 import com.matthew.sportiliapp.model.Scheda
 import com.matthew.sportiliapp.model.SchedaChangeRequestSchedule
@@ -161,10 +162,11 @@ internal fun WorkoutProgressCard(
                         (if (status == WorkoutStatus.Expiring) "In scadenza · " else "") +
                             "Settimana ${progress.currentWeek} di ${progress.totalWeeks}",
                         modifier = Modifier.clip(RoundedCornerShape(50))
-                            .background(if (status == WorkoutStatus.Expiring) MaterialTheme.sportiliStatusColors.warningContainer else muted.copy(alpha = 0.18f))
+                            .background(if (status == WorkoutStatus.Expiring) MaterialTheme.sportiliStatusColors.warningContainer else Color(0xFF3C3027))
                             .padding(horizontal = 10.dp, vertical = 4.dp),
                         style = MaterialTheme.typography.labelMedium,
-                        color = if (status == WorkoutStatus.Expiring) MaterialTheme.sportiliStatusColors.onWarningContainer else onContainer
+                        color = if (status == WorkoutStatus.Expiring) MaterialTheme.sportiliStatusColors.onWarningContainer else Color(0xFFFFDEA5),
+                        fontWeight = FontWeight.SemiBold
                     )
                 }
             }
@@ -173,7 +175,7 @@ internal fun WorkoutProgressCard(
                 val day = nextDay.second
                 val count = day.gruppiMuscolari.values.sumOf { it.esercizi.size }
                 Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    Text(day.name, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
+                    Text(day.name, style = MaterialTheme.typography.headlineSmall.copy(fontSize = 26.sp), fontWeight = FontWeight.Bold)
                     Text(
                         listOf(getGruppiString(day), if (count == 1) "1 esercizio" else "$count esercizi")
                             .filter { it.isNotBlank() }.joinToString(" · "),
@@ -185,10 +187,6 @@ internal fun WorkoutProgressCard(
             if (progress != null) {
                 WeekSegments(progress, finished = status == WorkoutStatus.Expired || status == WorkoutStatus.Requested,
                     track = muted.copy(alpha = 0.28f))
-                Text(
-                    formatDateRange(progress.start, progress.end) + if (isRunning) " · ${scheda.tempoRimanente()}" else "",
-                    style = MaterialTheme.typography.bodySmall, color = muted
-                )
             }
 
             if (status == WorkoutStatus.Expired) {
@@ -329,14 +327,16 @@ internal fun DayCard(position: Int, giorno: Giorno, isLastOpened: Boolean, onCli
                 contentAlignment = Alignment.Center
             ) {
                 Text(
-                    "$position",
+                    dayLetter(position),
                     style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.Bold,
                     color = MaterialTheme.colorScheme.primary
                 )
             }
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                Text(giorno.name, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(giorno.name, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold,
+                    modifier = Modifier.weight(1f, fill = false), maxLines = 2, overflow = TextOverflow.Ellipsis)
                 if (isLastOpened) {
                     Text(
                         "Ultimo aperto",
@@ -345,8 +345,10 @@ internal fun DayCard(position: Int, giorno: Giorno, isLastOpened: Boolean, onCli
                             .background(MaterialTheme.sportiliStatusColors.warningContainer)
                             .padding(horizontal = 8.dp, vertical = 2.dp),
                         style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.sportiliStatusColors.onWarningContainer
+                        color = MaterialTheme.sportiliStatusColors.onWarningContainer,
+                        maxLines = 1
                     )
+                }
                 }
                 Text(
                     details,
@@ -364,3 +366,7 @@ internal fun DayCard(position: Int, giorno: Giorno, isLastOpened: Boolean, onCli
         }
     }
 }
+
+/** A, B, C… for the first 26 days, then the number. */
+internal fun dayLetter(position: Int): String =
+    if (position in 1..26) ('A' + (position - 1)).toString() else "$position"

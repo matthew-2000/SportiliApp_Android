@@ -79,6 +79,14 @@ import androidx.compose.ui.unit.dp
 import androidx.navigation.NavHostController
 import com.google.firebase.auth.FirebaseAuth
 import com.matthew.sportiliapp.ui.theme.SportiliAppTheme
+import com.matthew.sportiliapp.ui.theme.ChevronRightIcon
+import com.matthew.sportiliapp.ui.theme.DownloadIcon
+import com.matthew.sportiliapp.ui.theme.LinkIcon
+import com.matthew.sportiliapp.ui.theme.LogoutIcon
+import com.matthew.sportiliapp.ui.theme.PhoneLineIcon
+import com.matthew.sportiliapp.ui.theme.PinIcon
+import com.matthew.sportiliapp.ui.theme.RefreshLineIcon
+import com.matthew.sportiliapp.ui.theme.sportiliStatusColors
 import kotlinx.coroutines.launch
 
 private data class ExternalLinkItem(
@@ -99,10 +107,13 @@ fun ImpostazioniScreen(
     userName: String? = null,
     userCode: String? = null,
     workoutUntil: String? = null,
-    onReportProblem: (() -> Unit)? = null
+    onReportProblem: (() -> Unit)? = null,
+    newWorkoutStatus: String? = null,
+    onRequestNewWorkout: (() -> Unit)? = null
 ) {
     val context = LocalContext.current
     val (versionName, buildNumber) = appVersionInfo(context)
+    val update = com.matthew.sportiliapp.update.UpdateState.available.value
     ImpostazioniContent(
         versionName = versionName,
         buildNumber = buildNumber,
@@ -110,6 +121,10 @@ fun ImpostazioniScreen(
         userCode = userCode,
         workoutUntil = workoutUntil,
         onReportProblem = onReportProblem,
+        newWorkoutStatus = newWorkoutStatus,
+        onRequestNewWorkout = onRequestNewWorkout,
+        availableUpdate = update?.let { it.name ?: "nuova versione" },
+        onUpdate = { com.matthew.sportiliapp.update.UpdateNotice.openStore(context) },
         onOpenLink = { url -> openExternalLink(context, url) },
         onLogout = {
             com.matthew.sportiliapp.nativefeatures.WorkoutSurface.clear(context)
@@ -133,7 +148,11 @@ internal fun ImpostazioniContent(
     userName: String? = null,
     userCode: String? = null,
     workoutUntil: String? = null,
-    onReportProblem: (() -> Unit)? = null
+    onReportProblem: (() -> Unit)? = null,
+    newWorkoutStatus: String? = null,
+    onRequestNewWorkout: (() -> Unit)? = null,
+    availableUpdate: String? = null,
+    onUpdate: () -> Unit = {}
 ) {
     var showLogoutDialog by remember { mutableStateOf(false) }
     val snackbarHostState = remember { SnackbarHostState() }
@@ -174,62 +193,57 @@ internal fun ImpostazioniContent(
 
             item {
                 SettingsSection(title = "Palestra Sportilia") {
-                    SettingsRow(Icons.Default.Place, "Via Valle, 22", "83024 Monteforte Irpino (Avellino) · Apri in Mappe",
+                    SettingsRow(PinIcon, "Via Valle, 22", "Monteforte Irpino (AV) · Apri in Mappe", trailing = LinkIcon,
                         onClick = { open("geo:0,0?q=" + Uri.encode("Via Valle 22, 83024 Monteforte Irpino AV"), "Mappe") })
-                    HorizontalDivider(Modifier.padding(start = 64.dp), color = MaterialTheme.colorScheme.surfaceVariant)
-                    SettingsRow(Icons.Default.Phone, "338 7731977", "Chiama la reception",
+                    SettingsDivider()
+                    SettingsRow(PhoneLineIcon, "338 7731977", "Chiama la reception",
                         onClick = { open("tel:3387731977", "il telefono") })
-                    HorizontalDivider(Modifier.padding(start = 64.dp), color = MaterialTheme.colorScheme.surfaceVariant)
+                    SettingsDivider()
                     FlowRow(
-                        Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 10.dp, bottom = 14.dp),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
                         settingsLinks.forEach { link ->
-                            AssistChip(
+                            Surface(
                                 onClick = { open(link.url, link.label) },
-                                label = { Text(link.label) },
-                                modifier = Modifier.semantics { contentDescription = "${link.label}. Apre fuori dall’app" }
-                            )
+                                shape = RoundedCornerShape(999.dp),
+                                color = MaterialTheme.colorScheme.surfaceContainer,
+                                modifier = Modifier.heightIn(min = 36.dp).semantics { contentDescription = "${link.label}. Apre fuori dall’app" }
+                            ) {
+                                Text(link.label, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold,
+                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp))
+                            }
                         }
                     }
                 }
             }
 
-            if (onReportProblem != null) {
+            if (onReportProblem != null || newWorkoutStatus != null) {
                 item {
                     SettingsSection(title = "Scheda") {
-                        SettingsRow(FlagIcon, "Segnala un problema", "Un esercizio o un peso non torna", onClick = onReportProblem)
+                        if (onReportProblem != null) {
+                            SettingsRow(FlagIcon, "Segnala un problema", "Un esercizio o un peso non torna", onClick = onReportProblem)
+                        }
+                        if (onReportProblem != null && newWorkoutStatus != null) SettingsDivider()
+                        if (newWorkoutStatus != null) {
+                            SettingsRow(RefreshLineIcon, "Richiedi nuova scheda", newWorkoutStatus, trailing = null,
+                                onClick = onRequestNewWorkout)
+                        }
                     }
                 }
             }
 
             item {
                 SettingsSection(title = "App") {
-                    ListItem(
-                        headlineContent = { Text("Versione") },
-                        supportingContent = { Text(versionName) },
-                        colors = ListItemDefaults.colors(containerColor = Color.Transparent)
+                    SettingsRow(
+                        DownloadIcon, "Versione $versionName",
+                        if (availableUpdate != null) "È disponibile la $availableUpdate: aggiorna quando vuoi" else "Build $buildNumber",
+                        trailing = if (availableUpdate != null) ChevronRightIcon else null,
+                        onClick = if (availableUpdate != null) onUpdate else null
                     )
-                    HorizontalDivider(color = MaterialTheme.colorScheme.surfaceVariant)
-                    ListItem(
-                        headlineContent = { Text("Build") },
-                        supportingContent = { Text(buildNumber) },
-                        colors = ListItemDefaults.colors(containerColor = Color.Transparent)
-                    )
-                    HorizontalDivider(color = MaterialTheme.colorScheme.surfaceVariant)
-                    ListItem(
-                        headlineContent = { Text("Esci") },
-                        supportingContent = { Text("Per accedere di nuovo servirà il tuo codice.") },
-                        leadingContent = {
-                            Icon(Icons.AutoMirrored.Filled.ExitToApp, contentDescription = null)
-                        },
-                        colors = ListItemDefaults.colors(
-                            containerColor = Color.Transparent,
-                            headlineColor = MaterialTheme.colorScheme.error,
-                            leadingIconColor = MaterialTheme.colorScheme.error
-                        ),
-                        modifier = Modifier.clickable { showLogoutDialog = true }
-                    )
+                    SettingsDivider()
+                    SettingsRow(LogoutIcon, "Esci", null, trailing = null, danger = true, onClick = { showLogoutDialog = true })
                 }
             }
 
@@ -293,28 +307,46 @@ private fun SettingsSection(title: String, content: @Composable ColumnScope.() -
 }
 
 @Composable
-private fun SettingsRow(icon: ImageVector, title: String, subtitle: String?, onClick: () -> Unit) {
+private fun SettingsDivider() {
+    HorizontalDivider(Modifier.padding(start = 64.dp), color = MaterialTheme.colorScheme.surfaceContainer)
+}
+
+@Composable
+private fun SettingsRow(
+    icon: ImageVector,
+    title: String,
+    subtitle: String?,
+    trailing: ImageVector? = ChevronRightIcon,
+    danger: Boolean = false,
+    onClick: (() -> Unit)?
+) {
+    val color = if (danger) MaterialTheme.colorScheme.onErrorContainer else MaterialTheme.colorScheme.onSurface
     Row(
-        Modifier.fillMaxWidth().heightIn(min = 56.dp).clickable(role = Role.Button, onClick = onClick)
-            .padding(horizontal = 16.dp, vertical = 10.dp),
+        Modifier.fillMaxWidth().heightIn(min = 56.dp)
+            .then(if (onClick != null) Modifier.clickable(role = Role.Button, onClick = onClick) else Modifier)
+            .semantics(mergeDescendants = true) {}
+            .padding(horizontal = 16.dp, vertical = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(14.dp)
     ) {
         Box(
-            Modifier.size(34.dp).clip(CircleShape).background(MaterialTheme.colorScheme.surfaceContainerLow),
+            Modifier.size(34.dp).clip(CircleShape).background(
+                if (danger) MaterialTheme.colorScheme.errorContainer else MaterialTheme.colorScheme.surfaceContainer),
             contentAlignment = Alignment.Center
-        ) { Icon(icon, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(18.dp)) }
+        ) {
+            Icon(icon, contentDescription = null, modifier = Modifier.size(18.dp),
+                tint = if (danger) MaterialTheme.colorScheme.onErrorContainer else MaterialTheme.colorScheme.primary)
+        }
         Column(Modifier.weight(1f)) {
-            Text(title, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.SemiBold)
+            Text(title, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.SemiBold, color = color)
             subtitle?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
         }
-        Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null, tint = MaterialTheme.colorScheme.outline)
+        trailing?.let { Icon(it, contentDescription = null, tint = MaterialTheme.colorScheme.outline, modifier = Modifier.size(18.dp)) }
     }
 }
 
 @Composable
 private fun ProfileCard(name: String?, code: String?, workoutUntil: String?, onCopy: (String) -> Unit) {
-    var visible by remember { mutableStateOf(false) }
     val dark = MaterialTheme.colorScheme.background.luminance() < 0.5f
     val container = if (dark) MaterialTheme.colorScheme.surfaceContainerHigh else Color(0xFF211A15)
     val onContainer = if (dark) MaterialTheme.colorScheme.onSurface else Color.White
@@ -328,28 +360,36 @@ private fun ProfileCard(name: String?, code: String?, workoutUntil: String?, onC
                         style = MaterialTheme.typography.titleLarge)
                     else Icon(Icons.Default.Person, contentDescription = null, tint = OnBrandAccent)
                 }
-                Column {
-                    Text(name?.takeIf { it.isNotBlank() } ?: "Il tuo profilo", style = MaterialTheme.typography.titleLarge,
+                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Text(name?.takeIf { it.isNotBlank() } ?: "Il tuo profilo", style = MaterialTheme.typography.titleLarge.copy(fontSize = 18.sp),
                         fontWeight = FontWeight.Bold)
                     workoutUntil?.let { Text("Scheda fino al $it", style = MaterialTheme.typography.bodySmall, color = muted) }
                 }
             }
             if (!code.isNullOrBlank()) {
                 Row(
-                    Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(muted.copy(alpha = 0.16f))
-                        .padding(start = 12.dp, end = 4.dp, top = 6.dp, bottom = 6.dp),
-                    verticalAlignment = Alignment.CenterVertically
+                    Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(Color(0xFF3C3027))
+                        .padding(horizontal = 12.dp, vertical = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
-                    Column(Modifier.weight(1f)) {
-                        Text("Il tuo codice", style = MaterialTheme.typography.bodySmall, color = muted)
-                        Text(if (visible) code else "••••••", style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.Bold, letterSpacing = 3.sp)
+                    Column(Modifier.weight(1f).semantics(mergeDescendants = true) {}) {
+                        Text("Il tuo codice", style = MaterialTheme.typography.bodySmall, color = Color(0xFFD8C3B3))
+                        Text(code, style = MaterialTheme.typography.titleMedium.copy(fontSize = 17.sp),
+                            fontWeight = FontWeight.Bold, letterSpacing = 3.4.sp, color = Color.White)
                     }
-                    TextButton(onClick = { visible = !visible }) { Text(if (visible) "Nascondi" else "Mostra", color = onContainer) }
-                    FilledTonalButton(onClick = { onCopy(code) }) {
-                        Icon(CopyIcon, contentDescription = null, modifier = Modifier.size(16.dp))
-                        Spacer(Modifier.width(6.dp))
-                        Text("Copia")
+                    Surface(
+                        onClick = { onCopy(code) },
+                        shape = RoundedCornerShape(18.dp),
+                        color = Color(0xFFFFDEA5),
+                        contentColor = Color(0xFF351F08),
+                        modifier = Modifier.heightIn(min = 36.dp).semantics { contentDescription = "Copia codice" }
+                    ) {
+                        Row(Modifier.padding(horizontal = 12.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Icon(CopyIcon, contentDescription = null, modifier = Modifier.size(16.dp))
+                            Spacer(Modifier.width(6.dp))
+                            Text("Copia", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold)
+                        }
                     }
                 }
             }

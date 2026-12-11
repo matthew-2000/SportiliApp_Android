@@ -48,6 +48,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.drawText
 import androidx.compose.ui.text.font.FontWeight
@@ -282,7 +283,7 @@ internal fun TimeProgressChart(
 // ---------------------------------------------------------------------------
 
 @Composable
-internal fun DeltaPill(delta: Double?) {
+internal fun DeltaPill(delta: Double?, withUnit: Boolean = false) {
     if (delta == null) return
     val up = delta > 0.05
     Surface(
@@ -290,7 +291,7 @@ internal fun DeltaPill(delta: Double?) {
         color = if (up) MaterialTheme.sportiliStatusColors.successContainer else MaterialTheme.colorScheme.surfaceVariant,
         contentColor = if (up) MaterialTheme.sportiliStatusColors.onSuccessContainer else MaterialTheme.colorScheme.onSurfaceVariant
     ) {
-        Text(signedKg(delta), style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold,
+        Text(signedKg(delta) + if (withUnit && abs(delta) >= 0.05) " kg" else "", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold,
             modifier = Modifier.padding(horizontal = 10.dp, vertical = 3.dp))
     }
 }
@@ -311,7 +312,7 @@ internal fun LastTimeCard(session: WorkoutWeightSession, rows: List<LastTimeRow>
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
             Text("Ultima volta", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold,
                 modifier = Modifier.semantics { heading() })
-            Text(SimpleDateFormat("EEE d MMM", Locale.ITALIAN).format(Date(session.timestamp)),
+            Text(SimpleDateFormat("EEE d MMM", Locale.ITALIAN).format(Date(session.timestamp)).replaceFirstChar { it.titlecase(Locale.ITALIAN) },
                 style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
         rows.forEach { row ->
@@ -333,18 +334,21 @@ internal fun LastTimeCard(session: WorkoutWeightSession, rows: List<LastTimeRow>
 
 @Composable
 internal fun ProgressPreviewCard(points: List<ProgressPoint>, onOpen: () -> Unit) {
-    val stats = progressStats(points) ?: return
+    // Same default as the Progressi screen: the last three months when they hold a trend.
+    val recent = remember(points) { ProgressRange.QUARTER.filter(points) }
+    val shown = if (recent.size > 1 || recent.size == points.size) recent else points
+    val stats = progressStats(shown) ?: return
     OutlinedCard {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 Text("Progressi", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold,
                     modifier = Modifier.semantics { heading() })
-                Text("Peso massimo · ${points.size} ${if (points.size == 1) "allenamento" else "allenamenti"}",
+                Text("Peso massimo · " + if (shown === recent) "ultimi 3 mesi" else "dall’inizio",
                     style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
-            stats.change?.let { if (abs(it) >= 0.05) DeltaPill(it) }
+            stats.change?.let { if (abs(it) >= 0.05) DeltaPill(it, withUnit = true) }
         }
-        if (points.size > 1) TimeProgressChart(points, ProgressMetric.MAX, compact = true)
+        if (shown.size > 1) TimeProgressChart(shown, ProgressMetric.MAX, compact = true)
         HorizontalDivider(color = MaterialTheme.colorScheme.surfaceVariant)
         Row(
             Modifier.fillMaxWidth().heightIn(min = 44.dp).clickable(role = Role.Button, onClick = onOpen),
@@ -361,8 +365,8 @@ internal fun ProgressPreviewCard(points: List<ProgressPoint>, onOpen: () -> Unit
 private fun StatTile(label: String, value: String, container: Color, content: Color, modifier: Modifier) {
     Surface(modifier = modifier.semantics(mergeDescendants = true) {}, shape = RoundedCornerShape(16.dp), color = container, contentColor = content) {
         Column(Modifier.padding(horizontal = 12.dp, vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            Text(label, style = MaterialTheme.typography.labelMedium)
-            Text(value, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold,
+            Text(label, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold)
+            Text(value, style = MaterialTheme.typography.titleLarge.copy(fontSize = 20.sp), fontWeight = FontWeight.Bold,
                 color = MaterialTheme.colorScheme.onSurface)
         }
     }
@@ -373,17 +377,18 @@ private fun StatTile(label: String, value: String, container: Color, content: Co
 internal fun ProgressChartCard(sessions: List<WorkoutWeightSession>, singles: List<WeightLogRecord>) {
     val metrics = remember(sessions, singles) { availableMetrics(sessions, singles) }
     var metric by remember(metrics) { mutableStateOf(metrics.firstOrNull() ?: ProgressMetric.MAX) }
-    var range by remember { mutableStateOf(ProgressRange.ALL) }
+    var range by remember { mutableStateOf(ProgressRange.QUARTER) }
     var selected by remember(metric, range) { mutableStateOf<Int?>(null) }
     val all = remember(sessions, singles, metric) { progressPoints(sessions, singles, metric) }
     val points = remember(all, range) { range.filter(all) }
-    val stats = progressStats(all)
+    val stats = progressStats(points)
+    val since = points.firstOrNull()?.let { SimpleDateFormat("MMMM", Locale.ITALIAN).format(Date(it.timestamp)) }
 
     if (stats != null) {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             StatTile("Record", metricValue(metric, stats.record), MaterialTheme.sportiliStatusColors.warningContainer,
                 MaterialTheme.sportiliStatusColors.onWarningContainer, Modifier.weight(1f))
-            StatTile("Dall’inizio", stats.change?.let { "${signedKg(it).replace("=", "±0")} kg" } ?: "—",
+            StatTile(since?.let { "Da $it" } ?: "Dall’inizio", stats.change?.let { "${signedKg(it).replace("=", "±0")} kg" } ?: "—",
                 MaterialTheme.sportiliStatusColors.successContainer, MaterialTheme.sportiliStatusColors.onSuccessContainer, Modifier.weight(1f))
             StatTile("Allenamenti", stats.count.toString(), MaterialTheme.colorScheme.surfaceVariant,
                 MaterialTheme.colorScheme.onSurfaceVariant, Modifier.weight(1f))
@@ -394,7 +399,11 @@ internal fun ProgressChartCard(sessions: List<WorkoutWeightSession>, singles: Li
             SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
                 metrics.forEachIndexed { i, m ->
                     SegmentedButton(selected = m == metric, onClick = { metric = m },
-                        shape = SegmentedButtonDefaults.itemShape(i, metrics.size)) { Text(m.label, maxLines = 1) }
+                        shape = SegmentedButtonDefaults.itemShape(i, metrics.size),
+                        colors = SegmentedButtonDefaults.colors(
+                            activeContainerColor = MaterialTheme.sportiliStatusColors.warningContainer,
+                            activeContentColor = MaterialTheme.sportiliStatusColors.onWarningContainer)
+                    ) { Text(m.label, maxLines = 1, fontWeight = FontWeight.SemiBold) }
                 }
             }
         }
@@ -406,9 +415,7 @@ internal fun ProgressChartCard(sessions: List<WorkoutWeightSession>, singles: Li
             TimeProgressChart(points, metric, selected = selected, onSelect = { selected = it })
         }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            ProgressRange.entries.forEach { r ->
-                FilterChip(selected = r == range, onClick = { range = r }, label = { Text(r.label) })
-            }
+            ProgressRange.entries.forEach { r -> RangePill(r.label, r == range) { range = r } }
         }
     }
 }
@@ -447,5 +454,20 @@ internal fun HistoryRow(
         }
         DeltaPill(delta)
         Spacer(Modifier.size(0.dp))
+    }
+}
+
+@Composable
+private fun RangePill(label: String, selected: Boolean, onClick: () -> Unit) {
+    Surface(
+        onClick = onClick,
+        modifier = Modifier.heightIn(min = 32.dp).semantics { this.selected = selected },
+        shape = RoundedCornerShape(16.dp),
+        color = if (selected) MaterialTheme.sportiliStatusColors.warningContainer else Color.Transparent,
+        contentColor = if (selected) MaterialTheme.sportiliStatusColors.onWarningContainer else MaterialTheme.colorScheme.onSurface,
+        border = BorderStroke(1.dp, if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline)
+    ) {
+        Text(label, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold,
+            modifier = Modifier.padding(horizontal = 14.dp, vertical = 7.dp))
     }
 }

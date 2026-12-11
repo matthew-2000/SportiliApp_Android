@@ -78,10 +78,8 @@ class ImpostazioniScreenTest {
             "https://www.tiktok.com/@palestrasportilia",
             "https://www.palestrasportilia.it"
         ), opened)
-        compose.onNodeWithText("Versione").performScrollTo().assertIsDisplayed()
-        compose.onNodeWithText("1.3.5").assertIsDisplayed()
-        compose.onNodeWithText("Build").performScrollTo().assertIsDisplayed()
-        compose.onNodeWithText("31").assertIsDisplayed()
+        compose.onNodeWithText("Versione 1.3.5").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText("Build 31").assertIsDisplayed()
     }
 
     @Test

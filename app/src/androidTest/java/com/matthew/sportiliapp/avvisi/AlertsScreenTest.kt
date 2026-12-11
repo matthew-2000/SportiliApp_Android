@@ -51,7 +51,6 @@ class AlertsScreenTest {
             compose.onAllNodesWithText("Avviso locale").fetchSemanticsNodes().isNotEmpty()
         }
         compose.onNodeWithText("Avviso locale").assertIsDisplayed()
-        compose.onNodeWithText("Attivi (1)").assertIsDisplayed()
         compose.onNodeWithText("Da leggere").assertDoesNotExist()
         compose.onNodeWithText("Riprova").assertDoesNotExist()
         assertEquals(2, attempts.get())
@@ -61,8 +60,9 @@ class AlertsScreenTest {
         listOf("Importante", "Da sapere", "Aggiornamento bassa", "Aggiornamento nessuna").forEach {
             compose.onAllNodesWithText(it).onFirst().performScrollTo().assertIsDisplayed()
         }
-        compose.onNode(hasScrollToIndexAction()).performScrollToNode(hasText("Scaduti (1)"))
-        compose.onNodeWithText("Scaduti (1)").assertIsDisplayed()
+        compose.onNode(hasScrollToIndexAction()).performScrollToNode(hasText("Avvisi scaduti (1)"))
+        compose.onNodeWithText("Orario festivo").assertDoesNotExist()
+        compose.onNodeWithText("Avvisi scaduti (1)").assertIsDisplayed().performClick()
         compose.onNode(hasScrollToIndexAction()).performScrollToNode(hasText("Orario festivo"))
         compose.onNodeWithText("Orario festivo").assertIsDisplayed()
         compose.onNodeWithText("Scaduto il", substring = true).performScrollTo().assertIsDisplayed()
@@ -79,7 +79,7 @@ class AlertsScreenTest {
                 .performSemanticsAction(SemanticsActions.GetTextLayoutResult) { it(layouts) }
             assertFalse("Text must wrap instead of clipping: $text", layouts.single().hasVisualOverflow)
         }
-        compose.onNodeWithText("Scade il", substring = true).performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText("Fino al", substring = true).performScrollTo().assertIsDisplayed()
     }
 
     @Test fun emptyFeedShowsTheExistingEmptyState() {

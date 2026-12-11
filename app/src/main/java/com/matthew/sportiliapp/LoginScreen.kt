@@ -8,6 +8,7 @@ import android.content.Context
 import android.util.Log
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -57,6 +58,18 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.res.painterResource
+import androidx.compose.foundation.background
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.input.KeyboardCapitalization
+import com.matthew.sportiliapp.ui.theme.BrandAccent
+import com.matthew.sportiliapp.ui.theme.DumbbellIcon
+import com.matthew.sportiliapp.ui.theme.KeyIcon
+import com.matthew.sportiliapp.ui.theme.OnBrandAccent
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.tooling.preview.Preview
@@ -170,57 +183,72 @@ internal fun LoginContent(
                     .widthIn(max = 520.dp)
                     .fillMaxWidth()
                     .verticalScroll(rememberScrollState())
-                    .padding(horizontal = 24.dp, vertical = if (compact) 16.dp else 48.dp),
-                horizontalAlignment = Alignment.CenterHorizontally
+                    .heightIn(min = maxHeight)
+                    .padding(start = 24.dp, end = 24.dp, top = if (compact) 16.dp else 56.dp, bottom = 24.dp)
             ) {
-                Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(if (compact) 8.dp else 12.dp)) {
-                    Image(
-                        painterResource(R.drawable.icon), contentDescription = null,
-                        modifier = Modifier.size(if (compact) 48.dp else 72.dp).clip(RoundedCornerShape(if (compact) 14.dp else 22.dp))
-                    )
-                    if (!compact) Spacer(Modifier.height(8.dp))
-                    Text(
-                        "Allenati con la tua scheda",
-                        style = if (compact) MaterialTheme.typography.headlineSmall else MaterialTheme.typography.headlineMedium,
-                        fontWeight = FontWeight.Bold
-                    )
-                    if (!compact) Text(
-                        "Inserisci il codice che ti ha dato il trainer di Palestra Sportilia.",
-                        style = MaterialTheme.typography.bodyLarge,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
-                Spacer(Modifier.height(if (compact) 16.dp else 24.dp))
-                OutlinedTextField(
-                    value = code,
-                    onValueChange = onCodeChange,
-                    label = { Text("Codice di accesso") },
-                    supportingText = {
+                Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(28.dp)) {
+                    Box(
+                        Modifier.size(if (compact) 48.dp else 72.dp).clip(RoundedCornerShape(if (compact) 15.dp else 22.dp))
+                            .background(BrandAccent),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(DumbbellIcon, contentDescription = null, tint = OnBrandAccent,
+                            modifier = Modifier.size(if (compact) 28.dp else 40.dp))
+                    }
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text(
+                            "Allenati con la tua scheda",
+                            style = if (compact) MaterialTheme.typography.headlineSmall
+                            else MaterialTheme.typography.headlineLarge.copy(fontSize = 32.sp, lineHeight = 37.sp),
+                            fontWeight = FontWeight.Bold,
+                            modifier = Modifier.semantics { heading() }
+                        )
+                        if (!compact) Text(
+                            "Inserisci il codice che ti ha dato il trainer di Palestra Sportilia.",
+                            style = MaterialTheme.typography.bodyLarge,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Text("Codice di accesso", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.clearAndSetSemantics { })
+                        OutlinedTextField(
+                            value = code,
+                            onValueChange = onCodeChange,
+                            leadingIcon = { Icon(KeyIcon, contentDescription = null, tint = MaterialTheme.colorScheme.primary) },
+                            isError = codeError != null,
+                            keyboardOptions = KeyboardOptions(
+                                keyboardType = KeyboardType.Text,
+                                capitalization = KeyboardCapitalization.Characters,
+                                imeAction = ImeAction.Go
+                            ),
+                            keyboardActions = KeyboardActions(onGo = { onSubmit() }),
+                            singleLine = true,
+                            enabled = !isSubmitting,
+                            textStyle = MaterialTheme.typography.headlineSmall.copy(fontSize = 24.sp, fontWeight = FontWeight.Bold, letterSpacing = 6.7.sp),
+                            modifier = Modifier.fillMaxWidth().heightIn(min = 60.dp)
+                                .onFocusChanged { codeFocused = it.isFocused }
+                                .semantics { contentDescription = "Codice di accesso" },
+                            shape = RoundedCornerShape(12.dp),
+                            colors = OutlinedTextFieldDefaults.colors(
+                                focusedBorderColor = MaterialTheme.colorScheme.primary,
+                                unfocusedBorderColor = MaterialTheme.colorScheme.primary,
+                                cursorColor = MaterialTheme.colorScheme.primary
+                            )
+                        )
                         if (codeError != null) {
-                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                Icon(Icons.Filled.Warning, contentDescription = null, modifier = Modifier.size(16.dp))
-                                Text(codeError, modifier = Modifier.weight(1f))
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically,
+                                modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite }) {
+                                Icon(Icons.Filled.Warning, contentDescription = null, modifier = Modifier.size(16.dp),
+                                    tint = MaterialTheme.colorScheme.error)
+                                Text(codeError, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error,
+                                    modifier = Modifier.weight(1f))
                             }
-                        } else Text("Inserisci il codice fornito dal trainer.")
-                    },
-                    isError = codeError != null,
-                    keyboardOptions = KeyboardOptions(
-                        keyboardType = KeyboardType.Text,
-                        imeAction = ImeAction.Go
-                    ),
-                    keyboardActions = KeyboardActions(onGo = { onSubmit() }),
-                    singleLine = true,
-                    enabled = !isSubmitting,
-                    textStyle = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold, letterSpacing = 4.sp),
-                    modifier = Modifier.fillMaxWidth().onFocusChanged { codeFocused = it.isFocused },
-                    shape = RoundedCornerShape(14.dp),
-                    colors = OutlinedTextFieldDefaults.colors(
-                        focusedBorderColor = MaterialTheme.colorScheme.primary,
-                        focusedLabelColor = MaterialTheme.colorScheme.primary,
-                        cursorColor = MaterialTheme.colorScheme.primary
-                    )
-                )
-                Spacer(modifier = Modifier.height(16.dp))
+                        } else Text("Lo trovi nel messaggio del trainer.", style = MaterialTheme.typography.bodySmall.copy(fontSize = 13.sp),
+                            color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                }
+                Spacer(Modifier.weight(1f).heightIn(min = 24.dp))
                 Button(
                     onClick = onSubmit,
                     modifier = Modifier
@@ -256,14 +284,14 @@ internal fun LoginContent(
                 TextButton(
                     onClick = onShowCodeInfo,
                     enabled = !isSubmitting,
-                    modifier = Modifier.heightIn(min = 48.dp)
+                    modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)
                 ) {
                     Text(
                         text = "Non hai il codice?",
-                        style = MaterialTheme.typography.labelLarge
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.Bold
                     )
                 }
-                Spacer(modifier = Modifier.height(16.dp))
             }
         }
     }

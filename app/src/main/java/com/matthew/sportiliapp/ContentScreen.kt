@@ -62,7 +62,7 @@ import com.matthew.sportiliapp.scheda.ExerciseDetailActions
 import com.matthew.sportiliapp.scheda.EsercizioScreen
 import com.matthew.sportiliapp.scheda.GiornoScreen
 import com.matthew.sportiliapp.scheda.SchedaScreen
-import com.matthew.sportiliapp.update.UpdateNoticeHost
+import com.matthew.sportiliapp.update.LoadUpdateNotice
 
 
 @Composable
@@ -86,29 +86,63 @@ fun ContentScreen(navController: NavHostController) {
         workoutViewModel,
         overview = { SchedaScreen(navController = it, viewModel = workoutViewModel) },
         alerts = {
+            // Snapshot on entry: alerts unseen until now keep their "new" dot during this visit.
+            val seenAtOpen = remember { seenAlertIds }
             AvvisiScreen(
                 viewModel = alertsViewModel,
-                onAlertsShown = { seenAlertIds = AlertsSeenStore.markSeen(context, it) }
+                onAlertsShown = { seenAlertIds = AlertsSeenStore.markSeen(context, it) },
+                seenAtOpen = seenAtOpen
             )
         },
         settings = {
             val name by workoutViewModel.name.observeAsState()
             val workout by workoutViewModel.scheda.observeAsState()
             var reporting by remember { mutableStateOf(false) }
+            var confirmOutsideWindow by remember { mutableStateOf(false) }
+            var requesting by remember { mutableStateOf(false) }
+            val end = workout?.let { com.matthew.sportiliapp.scheda.workoutEndDate(it) }
+            val dayFormat = java.text.SimpleDateFormat("d MMM", java.util.Locale.ITALIAN)
+            val canRequest = workout != null && !workout!!.cambioRichiesto && !workout!!.isSchedaValida()
+            val send = {
+                requesting = true
+                workoutViewModel.inviaRichiestaCambioScheda(
+                    onSuccess = { requesting = false; android.widget.Toast.makeText(context, "Richiesta inviata", android.widget.Toast.LENGTH_SHORT).show() },
+                    onError = { requesting = false; android.widget.Toast.makeText(context, "Invio non riuscito. Riprova.", android.widget.Toast.LENGTH_SHORT).show() }
+                )
+            }
             ImpostazioniScreen(
                 navController,
                 userName = name,
                 userCode = workoutViewModel.getCurrentUserCode(),
-                workoutUntil = workout?.let { com.matthew.sportiliapp.scheda.workoutProgress(it) }?.end
-                    ?.let { java.text.SimpleDateFormat("d MMM", java.util.Locale.ITALIAN).format(it) },
-                onReportProblem = { reporting = true }
+                workoutUntil = end?.let { dayFormat.format(java.util.Date(it.time - 24L * 60 * 60 * 1000)) },
+                onReportProblem = { reporting = true },
+                newWorkoutStatus = when {
+                    workout == null || end == null -> null
+                    workout!!.cambioRichiesto -> "Richiesta inviata"
+                    requesting -> "Invio in corso…"
+                    canRequest -> "Disponibile ora"
+                    else -> "Disponibile dal ${dayFormat.format(end)}"
+                },
+                onRequestNewWorkout = if (canRequest && !requesting) {
+                    {
+                        if (com.matthew.sportiliapp.model.SchedaChangeRequestSchedule.isWithinWindow()) send()
+                        else confirmOutsideWindow = true
+                    }
+                } else null
             )
             if (reporting) com.matthew.sportiliapp.scheda.ReportProblemFlow(workoutViewModel) { reporting = false }
+            if (confirmOutsideWindow) androidx.compose.material3.AlertDialog(
+                onDismissRequest = { confirmOutsideWindow = false },
+                title = { Text("Richiesta fuori orario") },
+                text = { Text(com.matthew.sportiliapp.model.SchedaChangeRequestSchedule.outsideWindowMessage) },
+                confirmButton = { androidx.compose.material3.TextButton(onClick = { confirmOutsideWindow = false; send() }) { Text("Invia comunque") } },
+                dismissButton = { androidx.compose.material3.TextButton(onClick = { confirmOutsideWindow = false }) { Text("Annulla") } }
+            )
         },
         unreadAlerts = unreadAlerts
     )
-    // Floats above the navigation bar; never blocks the app.
-    UpdateNoticeHost(Modifier.align(Alignment.BottomCenter).padding(start = 12.dp, end = 12.dp, bottom = 96.dp))
+    // Shown inline at the top of Home and in Impostazioni; never blocks the app.
+    LoadUpdateNotice()
     }
 }
 

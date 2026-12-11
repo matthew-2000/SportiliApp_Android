@@ -147,10 +147,11 @@ internal fun ExerciseHeroHeader(
     imageUrl: String,
     title: String,
     subtitle: String?,
+    chip: String? = null,
     onTap: () -> Unit
 ) {
     val painter = rememberAsyncImagePainter(model = imageUrl)
-    val shape = RoundedCornerShape(18.dp)
+    val shape = RoundedCornerShape(24.dp)
 
     Box(
         modifier = Modifier.fillMaxWidth().heightIn(min = 160.dp).clip(shape)
@@ -168,18 +169,32 @@ internal fun ExerciseHeroHeader(
         // Coil resolves its request size when the painter is drawn, including loading.
         if (painter.state !is AsyncImagePainter.State.Error) {
             Image(painter = painter, contentDescription = null, contentScale = ContentScale.Crop,
-                modifier = Modifier.fillMaxWidth().height(210.dp))
+                modifier = Modifier.fillMaxWidth().height(196.dp))
         }
         when (painter.state) {
             is AsyncImagePainter.State.Success -> Unit
             is AsyncImagePainter.State.Error -> Column(
                 Modifier.padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Icon(Icons.Filled.Close, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
-                Text("Immagine non disponibile", style = MaterialTheme.typography.bodyMedium,
+                Icon(com.matthew.sportiliapp.ui.theme.ImagePlaceholderIcon, contentDescription = null,
+                    tint = MaterialTheme.colorScheme.outline, modifier = Modifier.size(52.dp))
+                Text("Immagine non disponibile", style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
             else -> CircularProgressIndicator(Modifier.padding(24.dp))
+        }
+        chip?.let {
+            Text(
+                it,
+                modifier = Modifier.align(Alignment.BottomStart).padding(12.dp)
+                    .clip(RoundedCornerShape(999.dp))
+                    .background(androidx.compose.ui.graphics.Color.White.copy(alpha = 0.92f))
+                    .padding(horizontal = 10.dp, vertical = 4.dp),
+                style = MaterialTheme.typography.labelMedium,
+                fontWeight = FontWeight.SemiBold,
+                color = androidx.compose.ui.graphics.Color(0xFF211A15),
+                maxLines = 1
+            )
         }
     }
 }
@@ -253,17 +268,59 @@ internal fun LabeledRow(label: String, value: String) {
 
 @Composable
 internal fun CoachNotesRow(text: String) {
-    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        Text(
-            text = "Note del trainer",
-            style = MaterialTheme.typography.labelLarge,
-            fontWeight = FontWeight.SemiBold,
-            color = MaterialTheme.colorScheme.onSurfaceVariant
-        )
-        Text(
-            text = text,
-            style = MaterialTheme.typography.bodyMedium
-        )
+    Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.semantics(mergeDescendants = true) {}) {
+        Icon(com.matthew.sportiliapp.ui.theme.NoteIcon, contentDescription = null,
+            tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(20.dp))
+        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Text("Dal trainer", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold,
+                color = MaterialTheme.colorScheme.primary)
+            Text(text = text, style = MaterialTheme.typography.bodyMedium)
+        }
+    }
+}
+
+/** "La tua nota" with the saved text and a Modifica link that opens the editor. */
+@Composable
+internal fun PersonalNoteCard(note: String, isDirty: Boolean, enabled: Boolean, onEdit: () -> Unit) {
+    var expanded by remember(note) { mutableStateOf(false) }
+    var overflows by remember(note) { mutableStateOf(false) }
+    OutlinedCard {
+        Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.Top) {
+            Icon(com.matthew.sportiliapp.ui.theme.EditLineIcon, contentDescription = null,
+                tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(20.dp))
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text("La tua nota", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant)
+                if (note.isBlank()) {
+                    Text("Nessuna nota. Scrivi qui cosa ricordare per questo esercizio.",
+                        style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                } else {
+                    Text(note, style = MaterialTheme.typography.bodyMedium,
+                        maxLines = if (expanded) Int.MAX_VALUE else 4, overflow = TextOverflow.Ellipsis,
+                        onTextLayout = { if (!expanded) overflows = it.hasVisualOverflow })
+                }
+                if (isDirty) Text("Modifiche non salvate", style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.tertiary, fontWeight = FontWeight.SemiBold)
+            }
+            Text(
+                if (note.isBlank()) "Aggiungi" else "Modifica",
+                style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Bold,
+                color = if (enabled) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline,
+                modifier = Modifier
+                    .clip(RoundedCornerShape(8.dp))
+                    .semantics {
+                        contentDescription = if (isDirty) "Note personali, modifiche non salvate. Apri editor" else "Note personali. Apri editor"
+                    }
+                    .clickable(enabled = enabled, role = Role.Button, onClick = onEdit)
+                    .heightIn(min = 32.dp)
+                    .padding(horizontal = 4.dp, vertical = 2.dp)
+            )
+        }
+        if (overflows || expanded) {
+            TextButton(onClick = { expanded = !expanded }) {
+                Text(if (expanded) "Riduci nota" else "Mostra tutta la nota")
+            }
+        }
     }
 }
 

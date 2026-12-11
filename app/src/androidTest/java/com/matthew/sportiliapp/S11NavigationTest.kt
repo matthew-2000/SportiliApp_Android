@@ -40,7 +40,7 @@ class S11NavigationTest {
         File(dir, "$name.png").outputStream().use { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) }; bitmap.recycle()
     }
     private fun login() {
-        compose.onNodeWithText("Codice di accesso").performTextReplacement("AB12CD")
+        compose.onNodeWithContentDescription("Codice di accesso").performTextReplacement("AB12CD")
         click("Accedi")
         compose.waitUntil(5000) { compose.onAllNodes(isSelectable()).fetchSemanticsNodes().size == 3 }
         tab("Scheda").assertIsSelected()
@@ -58,12 +58,12 @@ class S11NavigationTest {
         compose.onNodeWithContentDescription("Indietro").performClick()
         compose.onAllNodesWithText("Giorno A · Spinta")[0].assertExists()
         tab("Impostazioni").performClick().assertIsSelected(); capture("settings")
-        scrollTo("Versione"); capture("settings-version")
+        compose.onNode(hasScrollToNodeAction()).performScrollToNode(hasText("Versione", substring = true)); capture("settings-version")
         click("Esci"); capture("logout-confirmation")
         compose.onNodeWithText("Annulla").performClick()
         tab("Impostazioni").assertIsSelected()
         click("Esci"); compose.onNodeWithContentDescription("Conferma uscita").performClick()
-        compose.onNodeWithText("Codice di accesso").assertExists()
+        compose.onNodeWithContentDescription("Codice di accesso").assertExists()
         capture("logout-login")
     }
     @Test fun localWeightNotesAndTimerRemainReachableInRealShell() {
@@ -85,10 +85,10 @@ class S11NavigationTest {
     }
     @Test fun loginEmptyInvalidNetworkHelpAndRotation() {
         click("Accedi"); compose.onNodeWithText("Inserisci il codice di accesso.").assertExists()
-        compose.onNodeWithText("Codice di accesso").performTextReplacement("ERRATO"); click("Accedi")
+        compose.onNodeWithContentDescription("Codice di accesso").performTextReplacement("ERRATO"); click("Accedi")
         compose.waitUntil(5000) { compose.onAllNodesWithText("Il codice non è valido. Controllalo e riprova.").fetchSemanticsNodes().isNotEmpty() }
         capture("login-invalid")
-        compose.onNodeWithText("Codice di accesso").performTextReplacement("RETE"); click("Accedi")
+        compose.onNodeWithContentDescription("Codice di accesso").performTextReplacement("RETE"); click("Accedi")
         compose.waitUntil(5000) { compose.onAllNodesWithText("Non riusciamo a verificare il codice. Controlla la connessione e riprova.").fetchSemanticsNodes().isNotEmpty() }
         capture("login-network")
         click("Non hai il codice?"); compose.onNodeWithText("Ho capito").assertIsDisplayed().performClick()

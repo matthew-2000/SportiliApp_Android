@@ -35,6 +35,13 @@ import com.matthew.sportiliapp.nativefeatures.WorkoutSurface
 import com.matthew.sportiliapp.newadmin.di.ManualInjection
 import com.matthew.sportiliapp.ui.theme.SportiliAppTheme
 import kotlinx.coroutines.launch
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.withStyle
+import androidx.compose.ui.unit.sp
+import com.matthew.sportiliapp.ui.theme.RefreshLineIcon
+import com.matthew.sportiliapp.update.UpdateNoticeHost
+import com.matthew.sportiliapp.update.UpdateState
 import java.text.SimpleDateFormat
 import java.util.Calendar
 import java.util.Date
@@ -51,8 +58,6 @@ fun SchedaScreen(navController: NavHostController, viewModel: SchedaViewModel) {
     val isOfflineMode by viewModel.isOfflineMode.observeAsState(false)
     val userCode = viewModel.getCurrentUserCode().orEmpty()
 
-    var showReportDialog by remember { mutableStateOf(false) }
-    var showOverflow by remember { mutableStateOf(false) }
     var isCodeVisible by rememberSaveable { mutableStateOf(false) }
     var isRequesting by remember { mutableStateOf(false) }
     var requestError by remember { mutableStateOf<String?>(null) }
@@ -77,37 +82,16 @@ fun SchedaScreen(navController: NavHostController, viewModel: SchedaViewModel) {
     }
 
     Scaffold(
-        topBar = {
-            TopAppBar(
-                title = { },
-                actions = {
-                    IconButton(onClick = viewModel::refresh, enabled = !isLoading) {
-                        Icon(Icons.Filled.Refresh, contentDescription = "Aggiorna scheda")
-                    }
-                    Box {
-                        IconButton(onClick = { showOverflow = true }) {
-                            Icon(Icons.Filled.MoreVert, contentDescription = "Altre azioni")
-                        }
-                        DropdownMenu(
-                            expanded = showOverflow,
-                            onDismissRequest = { showOverflow = false }
-                        ) {
-                            DropdownMenuItem(
-                                text = { Text("Segnala un problema") },
-                                leadingIcon = { Icon(Icons.Filled.Warning, contentDescription = null) },
-                                onClick = {
-                                    showOverflow = false
-                                    showReportDialog = true
-                                }
-                            )
-                        }
-                    }
-                }
-            )
-        }
+        topBar = { TopAppBar(title = { }) }
     ) { padding ->
+        val refreshing = isLoading && scheda != null
+        androidx.compose.material3.pulltorefresh.PullToRefreshBox(
+            isRefreshing = refreshing,
+            onRefresh = viewModel::refresh,
+            modifier = Modifier.padding(padding)
+        ) {
         SchedaOverviewContent(
-            modifier = Modifier.padding(padding),
+            modifier = Modifier,
             userName = nomeUtente,
             scheda = scheda,
             isLoading = isLoading,
@@ -135,6 +119,7 @@ fun SchedaScreen(navController: NavHostController, viewModel: SchedaViewModel) {
                 }
             }
         )
+        }
     }
 
     if (showOutsideWindowConfirmation) {
@@ -153,26 +138,31 @@ fun SchedaScreen(navController: NavHostController, viewModel: SchedaViewModel) {
             }
         )
     }
-
-    if (showReportDialog) {
-        ReportProblemFlow(viewModel) { showReportDialog = false }
-    }
 }
 
-/** Report sheet with its own state; used from the home menu and from Impostazioni. */
+/** Report sheet with its own state; opened from Impostazioni. "Dove" goes at the start of the message text. */
 @Composable
 internal fun ReportProblemFlow(viewModel: SchedaViewModel, onClose: () -> Unit) {
     val context = LocalContext.current
     val nomeUtente by viewModel.name.observeAsState()
+    val scheda by viewModel.scheda.observeAsState()
+    val places = remember(scheda) { reportPlaces(scheda) }
+    val lastDay = remember { WorkoutSurface.lastDayId(context) }
+    var place by remember(places) {
+        mutableStateOf(scheda?.giorni?.get(lastDay)?.name?.takeIf { it in places } ?: places.first())
+    }
     var reportMessage by remember { mutableStateOf("") }
     var isSubmittingReport by remember { mutableStateOf(false) }
     var reportError by remember { mutableStateOf<String?>(null) }
     val coroutineScope = rememberCoroutineScope()
     val submitReportUseCase = remember { ManualInjection.submitWorkoutIssueReportUseCase }
-    ReportProblemDialog(
+    ReportProblemSheet(
+        places = places,
+        place = place,
+        onPlaceChange = { place = it },
         message = reportMessage,
         onMessageChange = {
-            reportMessage = it
+            reportMessage = it.take(REPORT_MAX_LENGTH)
             if (!reportError.isNullOrEmpty()) reportError = null
         },
         isSubmitting = isSubmittingReport,
@@ -181,18 +171,18 @@ internal fun ReportProblemFlow(viewModel: SchedaViewModel, onClose: () -> Unit) 
         onSubmit = {
             val trimmed = reportMessage.trim()
             if (trimmed.isEmpty()) {
-                reportError = "Inserisci una descrizione del problema"
-                return@ReportProblemDialog
+                reportError = "Scrivi cosa non va"
+                return@ReportProblemSheet
             }
             val code = viewModel.getCurrentUserCode()
             if (code.isNullOrBlank()) {
                 reportError = "Codice utente non disponibile. Effettua di nuovo l'accesso."
-                return@ReportProblemDialog
+                return@ReportProblemSheet
             }
             isSubmittingReport = true
             coroutineScope.launch {
                 val result = submitReportUseCase(
-                    WorkoutIssueReport(userCode = code, userName = nomeUtente.orEmpty(), message = trimmed)
+                    WorkoutIssueReport(userCode = code, userName = nomeUtente.orEmpty(), message = reportText(place, trimmed))
                 )
                 isSubmittingReport = false
                 if (result.isSuccess) {
@@ -204,6 +194,92 @@ internal fun ReportProblemFlow(viewModel: SchedaViewModel, onClose: () -> Unit) 
             }
         }
     )
+}
+
+internal const val REPORT_MAX_LENGTH = 500
+internal const val REPORT_GENERAL = "Scheda in generale"
+
+/** "Scheda in generale", then each day and each of its exercises ("Giorno A · Panca piana"). */
+internal fun reportPlaces(scheda: Scheda?): List<String> = buildList {
+    add(REPORT_GENERAL)
+    scheda?.giorni?.values?.forEach { day ->
+        add(day.name)
+        day.gruppiMuscolari.values.forEach { group -> group.esercizi.values.forEach { add("${day.name} · ${it.name}") } }
+    }
+}.distinct()
+
+/** The trainer reads the place first; the stored format is unchanged (one message string). */
+internal fun reportText(place: String, message: String): String =
+    if (place == REPORT_GENERAL) message else "Dove: $place\n$message"
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun ReportProblemSheet(
+    places: List<String>,
+    place: String,
+    onPlaceChange: (String) -> Unit,
+    message: String,
+    onMessageChange: (String) -> Unit,
+    isSubmitting: Boolean,
+    errorMessage: String?,
+    onDismiss: () -> Unit,
+    onSubmit: () -> Unit
+) {
+    var expanded by remember { mutableStateOf(false) }
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    ) {
+        Column(
+            Modifier.fillMaxWidth().imePadding().navigationBarsPadding().verticalScroll(rememberScrollState())
+                .padding(start = 16.dp, end = 16.dp, bottom = 20.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp)
+        ) {
+            Text("Segnala un problema", style = MaterialTheme.typography.headlineSmall.copy(fontSize = 22.sp),
+                fontWeight = FontWeight.Bold, modifier = Modifier.padding(start = 4.dp).semantics { heading() })
+            Text("Il trainer la riceve con il tuo nome e il tuo codice.", style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant)
+            ExposedDropdownMenuBox(expanded = expanded, onExpandedChange = { if (!isSubmitting) expanded = it }) {
+                OutlinedTextField(
+                    value = place, onValueChange = {}, readOnly = true, singleLine = true,
+                    label = { Text("Dove") },
+                    trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = expanded) },
+                    modifier = Modifier.fillMaxWidth().menuAnchor(MenuAnchorType.PrimaryNotEditable)
+                )
+                ExposedDropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
+                    places.forEach { option ->
+                        DropdownMenuItem(text = { Text(option) }, onClick = { onPlaceChange(option); expanded = false })
+                    }
+                }
+            }
+            OutlinedTextField(
+                value = message,
+                onValueChange = onMessageChange,
+                label = { Text("Cosa non va") },
+                isError = !errorMessage.isNullOrBlank(),
+                supportingText = {
+                    Row(Modifier.fillMaxWidth()) {
+                        Text(errorMessage.orEmpty(), modifier = Modifier.weight(1f))
+                        Text("${message.length} / $REPORT_MAX_LENGTH")
+                    }
+                },
+                enabled = !isSubmitting,
+                modifier = Modifier.fillMaxWidth().heightIn(min = 132.dp),
+                minLines = 4
+            )
+            Button(
+                onClick = { if (!isSubmitting) onSubmit() },
+                enabled = !isSubmitting,
+                modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp)
+            ) {
+                if (isSubmitting) {
+                    CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp)
+                    Spacer(Modifier.width(8.dp))
+                    Text("Invio in corso…", fontWeight = FontWeight.Bold)
+                } else Text("Invia al trainer", fontWeight = FontWeight.Bold)
+            }
+        }
+    }
 }
 
 @Composable
@@ -284,24 +360,27 @@ private fun WorkoutOverview(
 
     LazyColumn(
         modifier = modifier.fillMaxSize(),
-        contentPadding = PaddingValues(start = 16.dp, top = 4.dp, end = 16.dp, bottom = 16.dp),
-        verticalArrangement = Arrangement.spacedBy(14.dp)
+        contentPadding = PaddingValues(start = 16.dp, top = 0.dp, end = 16.dp, bottom = 16.dp),
+        verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
         item {
-            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Column(Modifier.padding(bottom = 4.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Text(
-                    text = java.text.SimpleDateFormat("EEEE d MMMM", java.util.Locale.ITALIAN).format(java.util.Date())
-                        .replaceFirstChar { it.titlecase(java.util.Locale.ITALIAN) },
+                    text = SimpleDateFormat("EEEE d MMMM", Locale.ITALIAN).format(Date())
+                        .replaceFirstChar { it.titlecase(Locale.ITALIAN) },
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
                 Text(
-                    text = if (userName.isNullOrBlank()) "La tua scheda" else "Ciao, $userName",
+                    text = if (userName.isNullOrBlank()) "La tua scheda" else "Ciao $userName",
                     style = MaterialTheme.typography.headlineMedium,
                     fontWeight = FontWeight.Bold,
                     modifier = Modifier.semantics { heading() }
                 )
             }
+        }
+        if (UpdateState.available.value != null && UpdateState.bannerVisible.value) {
+            item { UpdateNoticeHost() }
         }
         if (isOffline) {
             item { OfflineBanner() }
@@ -321,13 +400,13 @@ private fun WorkoutOverview(
         }
         item {
             Row(
-                modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
+                modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.Bottom
             ) {
                 Text(
                     text = "I tuoi giorni",
-                    style = MaterialTheme.typography.titleMedium,
+                    style = MaterialTheme.typography.titleLarge.copy(fontSize = 18.sp),
                     fontWeight = FontWeight.Bold,
                     modifier = Modifier.semantics { heading() }
                 )
@@ -338,8 +417,47 @@ private fun WorkoutOverview(
                 )
             }
         }
-        itemsIndexed(days, key = { _, entry -> entry.key }) { index, (key, day) ->
-            DayCard(position = index + 1, giorno = day, isLastOpened = key == lastOpenedDayId) { onOpenDay(key) }
+        item {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                days.forEachIndexed { index, (key, day) ->
+                    DayCard(position = index + 1, giorno = day, isLastOpened = key == lastOpenedDayId) { onOpenDay(key) }
+                }
+            }
+        }
+        if (status == WorkoutStatus.Active || status == WorkoutStatus.Expiring) {
+            workoutEndDate(scheda)?.let { end -> item { WorkoutExpiryNote(end) } }
+        }
+    }
+}
+
+/** "Scheda fino al … Potrai chiederne una nuova dal …": the last valid day and the day requests open. */
+@Composable
+private fun WorkoutExpiryNote(end: Date) {
+    val format = SimpleDateFormat("d MMM", Locale.ITALIAN)
+    val lastDay = Calendar.getInstance().apply { time = end; add(Calendar.DAY_OF_YEAR, -1) }.time
+    Surface(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(16.dp),
+        color = MaterialTheme.colorScheme.surfaceContainerLow,
+        border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            Icon(RefreshLineIcon, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(20.dp))
+            Text(
+                buildAnnotatedString {
+                    append("Scheda fino al ")
+                    withStyle(SpanStyle(fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)) {
+                        append(format.format(lastDay))
+                    }
+                    append(". Potrai chiederne una nuova dal ${format.format(end)}.")
+                },
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
         }
     }
 }
@@ -516,46 +634,7 @@ private fun UserCodeCard(code: String, isCodeVisible: Boolean, onToggleCodeVisib
     }
 }
 
-@Composable
-private fun ReportProblemDialog(
-    message: String,
-    onMessageChange: (String) -> Unit,
-    isSubmitting: Boolean,
-    errorMessage: String?,
-    onDismiss: () -> Unit,
-    onSubmit: () -> Unit
-) {
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text("Segnala un problema") },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                Text(
-                    "Descrivi cosa non funziona nella tua scheda. Il trainer riceverà la segnalazione.",
-                    style = MaterialTheme.typography.bodyMedium
-                )
-                OutlinedTextField(
-                    value = message,
-                    onValueChange = onMessageChange,
-                    label = { Text("Messaggio") },
-                    isError = !errorMessage.isNullOrBlank(),
-                    supportingText = errorMessage?.let { { Text(it) } },
-                    modifier = Modifier.fillMaxWidth(),
-                    minLines = 3
-                )
-            }
-        },
-        confirmButton = {
-            TextButton(onClick = { if (!isSubmitting) onSubmit() }, enabled = !isSubmitting) {
-                if (isSubmitting) CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp)
-                else Text("Invia")
-            }
-        },
-        dismissButton = { TextButton(onClick = onDismiss, enabled = !isSubmitting) { Text("Annulla") } }
-    )
-}
-
-private fun workoutEndDate(scheda: Scheda): Date? {
+internal fun workoutEndDate(scheda: Scheda): Date? {
     val start = try {
         SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ssZ", Locale.ROOT).parse(scheda.dataInizio)
     } catch (_: Exception) {

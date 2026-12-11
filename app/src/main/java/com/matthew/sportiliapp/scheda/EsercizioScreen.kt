@@ -162,7 +162,9 @@ fun EsercizioScreen(
     val sessionKey = ExerciseDataKey.canonical(currentPartName)
 
     val canManageData = esercizio != null && exerciseKey.isNotEmpty()
-    val topBarTitle = ""
+    val giornoForTitle = scheda?.giorni?.get(giornoId)
+    val groupForTitle = giornoForTitle?.gruppiMuscolari?.get(gruppoMuscolareId)
+    val topBarTitle = esercizio?.name.orEmpty()
 
     // Logs + Note (synced with current key)
     var weightLogs by remember { mutableStateOf<List<WeightLogRecord>>(emptyList()) }
@@ -257,6 +259,7 @@ fun EsercizioScreen(
     }
     val maxPoints = remember(sessions, sortedLogs) { progressPoints(sessions, sortedLogs, ProgressMetric.MAX) }
     val best = maxPoints.maxOfOrNull { it.value }
+    val lastMax = maxPoints.lastOrNull()?.value
 
     Scaffold(
         contentWindowInsets = WindowInsets(0, 0, 0, 0),
@@ -267,7 +270,13 @@ fun EsercizioScreen(
                         Text("Progressi", maxLines = 1, overflow = TextOverflow.Ellipsis)
                         Text(currentPartName, style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    } else Text(text = topBarTitle, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    } else Column {
+                        Text(text = topBarTitle, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        giornoForTitle?.name?.let {
+                            Text(it, style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        }
+                    }
                 },
                 windowInsets = WindowInsets(0, 0, 0, 0),
                 navigationIcon = {
@@ -310,9 +319,9 @@ fun EsercizioScreen(
                                     containerColor = MaterialTheme.sportiliStatusColors.warningContainer,
                                     contentColor = MaterialTheme.sportiliStatusColors.onWarningContainer)
                             ) {
-                                Icon(RecoveryTimerIcon, contentDescription = null)
+                                Icon(com.matthew.sportiliapp.ui.theme.TimerIcon, contentDescription = null)
                                 Spacer(Modifier.width(8.dp))
-                                Text(esercizio.riposo?.takeIf { it.isNotBlank() } ?: "Recupero", fontWeight = FontWeight.Bold)
+                                Text(restLabel(esercizio.riposo) ?: "Recupero", fontWeight = FontWeight.Bold)
                             }
                             Button(
                                 onClick = openPrimaryEntry,
@@ -393,16 +402,16 @@ fun EsercizioScreen(
                     }
                     item {
                         ExerciseHeroHeader(imageUrl = imageUrl, title = currentPartName,
-                            subtitle = null, onTap = { isImageFullScreen = true })
+                            subtitle = null, chip = listOfNotNull(groupForTitle?.nome, giornoForTitle?.name).filter { it.isNotBlank() }.joinToString(" · ").ifBlank { null }, onTap = { isImageFullScreen = true })
                     }
                 } else {
                     item {
                         ExerciseHeroHeader(imageUrl = imageUrl, title = currentPartName,
-                            subtitle = null, onTap = { isImageFullScreen = true })
+                            subtitle = null, chip = listOfNotNull(groupForTitle?.nome, giornoForTitle?.name).filter { it.isNotBlank() }.joinToString(" · ").ifBlank { null }, onTap = { isImageFullScreen = true })
                     }
                     item { ExerciseTitleBlock(title = currentPartName, subtitle = null) }
                 }
-                item { PrescriptionTiles(serie = ex.serie, riposo = ex.riposo, best = best) }
+                item { PrescriptionTiles(serie = ex.serie, riposo = ex.riposo, lastMax = lastMax) }
 
                 item {
                     val last = remember(sessions) { lastTimeRows(sessions) }
@@ -440,37 +449,12 @@ fun EsercizioScreen(
                 }
 
                 item {
-                    OutlinedCard {
-                        Text("Note personali", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-                        var expanded by remember(exerciseKey, savedNote) { mutableStateOf(false) }
-                        Column {
-                            if (savedNote.isBlank()) {
-                                Text(
-                                    text = "Nessuna nota salvata.",
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
-                            } else {
-                                Text(
-                                    text = savedNote,
-                                    style = MaterialTheme.typography.bodyLarge,
-                                    maxLines = if (expanded) Int.MAX_VALUE else 4,
-                                    overflow = TextOverflow.Ellipsis
-                                )
-                                TextButton(onClick = { expanded = !expanded }) {
-                                    Text(if (expanded) "Riduci nota" else "Mostra tutta la nota")
-                                }
-                            }
-
-                            Spacer(modifier = Modifier.height(12.dp))
-
-                            NotesPreviewRow(
-                                isDirty = isNoteDirty,
-                                enabled = canManageData,
-                                onTap = { noteError = null; showNotesSheet = true }
-                            )
-                        }
-                    }
+                    PersonalNoteCard(
+                        note = savedNote,
+                        isDirty = isNoteDirty,
+                        enabled = canManageData,
+                        onEdit = { noteError = null; showNotesSheet = true }
+                    )
                 }
 
                 item { Spacer(modifier = Modifier.height(8.dp)) }
@@ -491,7 +475,7 @@ fun EsercizioScreen(
                     sheetState = timerSheetState
                 ) {
                     // TimerSheet è già presente nel progetto
-                    TimerSheet(riposo = ex.riposo ?: "", exerciseName = ex.name)
+                    TimerSheet(riposo = ex.riposo ?: "", exerciseName = ex.name, serie = ex.serie)
                 }
             }
 

@@ -52,7 +52,7 @@ class WeightSessionUiTest {
         reuse()
         assertTrue(writes.isEmpty())
         screenshot("weight-series-editor")
-        compose.onNodeWithContentDescription("Peso (kg) serie 1").assertTextContains("30.0")
+        compose.onNodeWithContentDescription("Peso (kg) serie 1").assertTextContains("30")
         compose.onNodeWithContentDescription("Peso (kg) serie 4").performScrollTo().assertTextContains("45.0")
         compose.onNodeWithText("Salva pesi").performClick()
         compose.onNodeWithText("Salva pesi").assertIsNotEnabled()

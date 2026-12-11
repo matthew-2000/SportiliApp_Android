@@ -20,6 +20,18 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.DialogProperties
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.FilledIconButton
+import androidx.compose.material3.IconButtonDefaults
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.sp
+import com.matthew.sportiliapp.ui.theme.sportiliStatusColors
 import com.matthew.sportiliapp.model.WorkoutWeightSession
 import com.matthew.sportiliapp.model.WorkoutWeightSet
 import java.text.SimpleDateFormat
@@ -68,7 +80,7 @@ internal fun WeightSessionEditor(
     onSave: (WorkoutWeightSession, () -> Unit, (String) -> Unit) -> Unit
 ) {
     val initial = remember(context.id) {
-        context.session?.sets?.map { WeightSetDraft(it.reps.toString(), it.weight.toString()) }
+        context.session?.sets?.map { WeightSetDraft(it.reps.toString(), preciseWeight(it.weight)) }
             ?: context.reps.map { WeightSetDraft(reps = it.toString()) }.ifEmpty { listOf(WeightSetDraft()) }
     }
     var rows by remember(context.id) { mutableStateOf(initial) }
@@ -119,17 +131,27 @@ internal fun WeightSessionEditor(
                 verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
                 Text(if (context.session == null) "Registra pesi" else "Modifica pesi",
-                    style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
-                Text("${context.name} · i kg salgono o scendono di 2,5. Puoi anche scriverli.",
+                    style = MaterialTheme.typography.headlineSmall.copy(fontSize = 22.sp), fontWeight = FontWeight.Bold,
+                    modifier = Modifier.padding(start = 4.dp))
+                Text(
+                    listOfNotNull(context.name, prescriptionLabel(context.reps), "i kg salgono o scendono di 2,5").joinToString(" · "),
                     style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                if (context.session == null) {
-                    if (previous != null) {
-                        FilledTonalButton(onClick = {
-                            rows = rows.mapIndexed { index, row -> row.copy(weight = previous.sets[index].weight.toString()) }
+                if (context.session == null && previous != null) {
+                    FilledTonalButton(
+                        onClick = {
+                            rows = rows.mapIndexed { index, row -> row.copy(weight = preciseWeight(previous.sets[index].weight)) }
                             error = null
-                        }, enabled = !saving) { Text("Usa gli ultimi pesi") }
-                        Text("Dall’allenamento del ${sessionDate(previous.timestamp)}", style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        },
+                        enabled = !saving,
+                        modifier = Modifier.heightIn(min = 40.dp),
+                        contentPadding = PaddingValues(horizontal = 16.dp),
+                        colors = ButtonDefaults.filledTonalButtonColors(
+                            containerColor = MaterialTheme.sportiliStatusColors.warningContainer,
+                            contentColor = MaterialTheme.sportiliStatusColors.onWarningContainer)
+                    ) {
+                        Icon(com.matthew.sportiliapp.ui.theme.CopyIcon, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Spacer(Modifier.width(8.dp))
+                        Text("Usa i pesi dell’ultima volta", fontWeight = FontWeight.Bold, fontSize = 13.sp)
                     }
                 }
                 rows.forEachIndexed { index, row ->
@@ -139,38 +161,58 @@ internal fun WeightSessionEditor(
                         color = MaterialTheme.colorScheme.surface,
                         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
                     ) {
-                        Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Column(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                             Row(verticalAlignment = Alignment.CenterVertically) {
-                                Text("Serie ${index + 1}", style = MaterialTheme.typography.titleSmall,
+                                Text("Serie ${index + 1}", style = MaterialTheme.typography.titleSmall.copy(fontSize = 15.sp),
                                     fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
-                                if (last != null) Text("Ultima volta: ${last.reps} × ${sessionWeight(last.weight)} kg",
+                                if (last != null) Text("Ultima volta: ${last.reps} × ${sessionWeight(last.weight)}",
                                     style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                if (rows.size > 1) {
-                                    IconButton(onClick = { rows = rows.filterIndexed { i, _ -> i != index } }, enabled = !saving) {
-                                        Icon(Icons.Filled.Close, contentDescription = "Rimuovi serie ${index + 1}")
+                                // Only sets added here can be removed; the card's own sets stay.
+                                if (rows.size > 1 && index >= context.reps.size.coerceAtLeast(1)) {
+                                    IconButton(onClick = { rows = rows.filterIndexed { i, _ -> i != index } }, enabled = !saving,
+                                        modifier = Modifier.size(32.dp)) {
+                                        Icon(Icons.Filled.Close, contentDescription = "Rimuovi serie ${index + 1}", modifier = Modifier.size(18.dp))
                                     }
                                 }
                             }
-                            // One stepper per line: two side by side don't fit a 360 dp phone.
-                            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                                Text("Ripetizioni", style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
+                            val repsStepper = @Composable { labelled: Boolean ->
                                 StepperField(
                                     value = row.reps, unit = "rip.", description = "Ripetizioni serie ${index + 1}",
-                                    keyboard = KeyboardType.Number, enabled = !saving, width = 80.dp,
+                                    keyboard = KeyboardType.Number, enabled = !saving, width = 48.dp,
                                     onMinus = { rows = rows.update(index) { it.copy(reps = steppedReps(it.reps, -1)) } },
                                     onPlus = { rows = rows.update(index) { it.copy(reps = steppedReps(it.reps, 1)) } },
                                     onValue = { v -> rows = rows.update(index) { it.copy(reps = v) } }
                                 )
                             }
-                            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                                Text("Peso", style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
+                            val weightStepper = @Composable { labelled: Boolean ->
                                 StepperField(
                                     value = row.weight, unit = "kg", description = "Peso (kg) serie ${index + 1}",
-                                    keyboard = KeyboardType.Decimal, enabled = !saving, width = 80.dp,
+                                    keyboard = KeyboardType.Decimal, enabled = !saving, width = 72.dp,
                                     onMinus = { rows = rows.update(index) { it.copy(weight = steppedWeight(it.weight, last?.weight, -WEIGHT_STEP)) } },
                                     onPlus = { rows = rows.update(index) { it.copy(weight = steppedWeight(it.weight, last?.weight, WEIGHT_STEP)) } },
                                     onValue = { v -> rows = rows.update(index) { it.copy(weight = v) } }
                                 )
+                            }
+                            BoxWithConstraints(Modifier.fillMaxWidth()) {
+                                // Side by side as in the design; one per line when they don't fit (small phones, large text).
+                                val fits = maxWidth >= 300.dp && LocalDensity.current.fontScale < 1.3f
+                                if (fits) {
+                                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween,
+                                        verticalAlignment = Alignment.CenterVertically) {
+                                        repsStepper(false); weightStepper(false)
+                                    }
+                                } else {
+                                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                                            Text("Ripetizioni", style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
+                                            repsStepper(true)
+                                        }
+                                        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                                            Text("Peso", style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
+                                            weightStepper(true)
+                                        }
+                                    }
+                                }
                             }
                         }
                     }
@@ -211,21 +253,36 @@ private fun StepperField(
     value: String, unit: String, description: String, keyboard: KeyboardType, enabled: Boolean, width: Dp,
     onMinus: () -> Unit, onPlus: () -> Unit, onValue: (String) -> Unit
 ) {
+    val muted = MaterialTheme.colorScheme.surfaceVariant
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-        FilledTonalIconButton(onClick = onMinus, enabled = enabled) {
-            Icon(com.matthew.sportiliapp.ui.theme.MinusIcon, contentDescription = "Meno ${description.lowercase()}")
+        FilledIconButton(onClick = onMinus, enabled = enabled, modifier = Modifier.size(40.dp),
+            colors = IconButtonDefaults.filledIconButtonColors(containerColor = muted, contentColor = MaterialTheme.colorScheme.onSurface)) {
+            Icon(com.matthew.sportiliapp.ui.theme.MinusIcon, contentDescription = "Meno ${description.lowercase()}", modifier = Modifier.size(18.dp))
         }
-        OutlinedTextField(
-            value = value, onValueChange = onValue, singleLine = true, enabled = enabled,
-            suffix = { Text(unit, style = MaterialTheme.typography.labelSmall) },
-            textStyle = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
-            keyboardOptions = KeyboardOptions(keyboardType = keyboard),
-            modifier = Modifier.width(width + 32.dp).semantics { contentDescription = description }
-        )
-        FilledTonalIconButton(onClick = onPlus, enabled = enabled) {
-            Icon(Icons.Filled.Add, contentDescription = "Più ${description.lowercase()}")
+        Row(Modifier.width(width), verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.Center) {
+            BasicTextField(
+                value = value, onValueChange = onValue, singleLine = true, enabled = enabled,
+                textStyle = MaterialTheme.typography.titleMedium.copy(fontSize = 18.sp, fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.onSurface, textAlign = TextAlign.End),
+                cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
+                keyboardOptions = KeyboardOptions(keyboardType = keyboard),
+                modifier = Modifier.weight(1f, fill = false).widthIn(min = 12.dp).semantics { contentDescription = description }
+            )
+            Text(" $unit", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold,
+                color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, modifier = Modifier.padding(bottom = 2.dp))
+        }
+        FilledIconButton(onClick = onPlus, enabled = enabled, modifier = Modifier.size(40.dp),
+            colors = IconButtonDefaults.filledIconButtonColors(containerColor = muted, contentColor = MaterialTheme.colorScheme.onSurface)) {
+            Icon(Icons.Filled.Add, contentDescription = "Più ${description.lowercase()}", modifier = Modifier.size(18.dp))
         }
     }
+}
+
+/** "4 × 8" when every set has the same reps, "8-8-6" otherwise. */
+internal fun prescriptionLabel(reps: List<Int>): String? = when {
+    reps.isEmpty() -> null
+    reps.distinct().size == 1 -> "${reps.size} × ${reps.first()}"
+    else -> reps.joinToString("-")
 }
 
 internal fun sessionDate(timestamp: Long): String = SimpleDateFormat("dd MMM yyyy HH:mm", Locale.ITALIAN).format(Date(timestamp))

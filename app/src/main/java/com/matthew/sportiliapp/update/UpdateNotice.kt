@@ -3,6 +3,12 @@ package com.matthew.sportiliapp.update
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.size
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.withStyle
+import com.matthew.sportiliapp.ui.theme.DownloadIcon
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -90,47 +96,75 @@ object UpdateNotice {
     }
 }
 
-/** Reads the latest version once per launch and shows a small dismissible card when useful. Never blocks. */
+/** A newer build than the installed one; [name] comes from the optional `latestVersionName` node. */
+data class AvailableUpdate(val code: Long, val name: String?)
+
+/** Loaded once per launch; read by the Home banner and the Impostazioni "Versione" row. */
+object UpdateState {
+    val available = mutableStateOf<AvailableUpdate?>(null)
+    val bannerVisible = mutableStateOf(false)
+}
+
+/** Reads `appConfig/android` once per launch. Older app versions do not read it; never blocks. */
+@Composable
+fun LoadUpdateNotice() {
+    val context = LocalContext.current
+    LaunchedEffect(Unit) {
+        val node = try {
+            FirebaseDatabase.getInstance().getReference("appConfig/android").get().await()
+        } catch (_: Exception) {
+            null // offline or missing node: stay silent
+        } ?: return@LaunchedEffect
+        val parsed = UpdateNotice.parseLatest(node.child("latestVersionCode").value) ?: return@LaunchedEffect
+        val installed = UpdateNotice.installedVersionCode(context)
+        if (parsed <= installed) return@LaunchedEffect
+        val name = (node.child("latestVersionName").value as? String)?.trim()?.takeIf { it.isNotEmpty() }
+        UpdateState.available.value = AvailableUpdate(parsed, name)
+        UpdateState.bannerVisible.value = UpdateNotice.shouldRecommend(installed, parsed, UpdateNotice.dismissed(context))
+    }
+}
+
+/** Inline banner at the top of Home while an update is pending and not postponed. */
 @Composable
 fun UpdateNoticeHost(modifier: Modifier = Modifier) {
     val context = LocalContext.current
-    var latest by remember { mutableStateOf<Long?>(null) }
-
-    LaunchedEffect(Unit) {
-        val remote = try {
-            FirebaseDatabase.getInstance().getReference(UpdateNotice.LATEST_VERSION_PATH).get().await().value
-        } catch (_: Exception) {
-            null // offline or missing node: stay silent
-        }
-        val parsed = UpdateNotice.parseLatest(remote)
-        if (UpdateNotice.shouldRecommend(
-                UpdateNotice.installedVersionCode(context), parsed, UpdateNotice.dismissed(context)
-            )
-        ) latest = parsed
-    }
-
-    val pending = latest ?: return
-    val later = { UpdateNotice.dismiss(context, pending); latest = null }
-    UpdateBanner(modifier = modifier, onUpdate = { later(); UpdateNotice.openStore(context) }, onLater = later)
+    val pending = UpdateState.available.value ?: return
+    if (!UpdateState.bannerVisible.value) return
+    val later = { UpdateNotice.dismiss(context, pending.code); UpdateState.bannerVisible.value = false }
+    UpdateBanner(modifier = modifier, versionName = pending.name, onUpdate = { UpdateNotice.openStore(context) }, onLater = later)
 }
 
 @Composable
-fun UpdateBanner(modifier: Modifier = Modifier, onUpdate: () -> Unit, onLater: () -> Unit) {
+fun UpdateBanner(modifier: Modifier = Modifier, versionName: String? = null, onUpdate: () -> Unit, onLater: () -> Unit) {
     val colors = MaterialTheme.sportiliStatusColors
     Surface(
         modifier = modifier.fillMaxWidth().semantics { liveRegion = LiveRegionMode.Polite },
         shape = RoundedCornerShape(18.dp),
         color = colors.infoContainer,
-        contentColor = colors.onInfoContainer,
-        shadowElevation = 4.dp
+        contentColor = colors.onInfoContainer
     ) {
-        Row(Modifier.padding(start = 16.dp, end = 4.dp, top = 8.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                Text("Aggiornamento disponibile", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
-                Text("Puoi continuare a usare questa versione.", style = MaterialTheme.typography.bodySmall)
+        Row(
+            Modifier.padding(start = 14.dp, end = 2.dp, top = 6.dp, bottom = 6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            Icon(DownloadIcon, contentDescription = null, modifier = Modifier.size(22.dp))
+            Text(
+                buildAnnotatedString {
+                    withStyle(SpanStyle(fontWeight = FontWeight.Bold)) {
+                        append(if (versionName != null) "SportiliApp $versionName è disponibile." else "Una nuova versione di SportiliApp è disponibile.")
+                    }
+                    append(" Puoi continuare a usare questa versione.")
+                },
+                modifier = Modifier.weight(1f).padding(vertical = 6.dp),
+                style = MaterialTheme.typography.bodyMedium
+            )
+            TextButton(onClick = onUpdate, contentPadding = PaddingValues(horizontal = 6.dp)) {
+                Text("Aggiorna", fontWeight = FontWeight.Bold, color = colors.onInfoContainer)
             }
-            TextButton(onClick = onUpdate) { Text("Aggiorna", fontWeight = FontWeight.Bold, color = colors.onInfoContainer) }
-            IconButton(onClick = onLater) { Icon(Icons.Filled.Close, contentDescription = "Più tardi") }
+            IconButton(onClick = onLater, modifier = Modifier.size(40.dp)) {
+                Icon(Icons.Filled.Close, contentDescription = "Chiudi", modifier = Modifier.size(18.dp))
+            }
         }
     }
 }

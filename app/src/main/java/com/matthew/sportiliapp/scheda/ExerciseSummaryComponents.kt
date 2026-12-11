@@ -18,42 +18,46 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.matthew.sportiliapp.ui.theme.sportiliStatusColors
 import kotlin.math.abs
 
-/** Sets and rest side by side, large enough to read from the bench. */
+/** "1′30″" when the card's rest can be read as a duration, the card's own text otherwise. */
+internal fun restLabel(riposo: String?): String? {
+    val raw = riposo?.trim()?.takeIf { it.isNotEmpty() } ?: return null
+    val seconds = parseRiposo(raw)
+    return if (seconds > 0) formatRest(seconds) else raw
+}
+
+/** Serie, Recupero and Ultimo max side by side, large enough to read from the bench. */
 @Composable
-internal fun PrescriptionTiles(serie: String, riposo: String?, best: Double? = null) {
-    val rest = riposo?.takeIf { it.isNotBlank() }
+internal fun PrescriptionTiles(serie: String, riposo: String?, lastMax: Double? = null) {
+    val rest = restLabel(riposo)
     Row(
         modifier = Modifier.fillMaxWidth().height(IntrinsicSize.Min),
-        horizontalArrangement = Arrangement.spacedBy(10.dp)
+        horizontalArrangement = Arrangement.spacedBy(8.dp)
     ) {
         PrescriptionTile(
-            label = "Serie e ripetizioni",
-            value = serie,
+            label = "Serie",
+            value = serie.ifBlank { "—" },
             container = MaterialTheme.sportiliStatusColors.warningContainer,
             content = MaterialTheme.sportiliStatusColors.onWarningContainer,
-            modifier = Modifier.weight(if (rest != null) 1.4f else 1f)
+            modifier = Modifier.weight(1f)
         )
-        if (rest != null) {
-            PrescriptionTile(
-                label = "Recupero",
-                value = rest,
-                container = MaterialTheme.colorScheme.surfaceVariant,
-                content = MaterialTheme.colorScheme.onSurface,
-                modifier = Modifier.weight(1f)
-            )
-        }
-        if (best != null) {
-            PrescriptionTile(
-                label = "Record",
-                value = "${formatWeight(best)} kg",
-                container = MaterialTheme.colorScheme.surfaceVariant,
-                content = MaterialTheme.colorScheme.onSurface,
-                modifier = Modifier.weight(1f)
-            )
-        }
+        PrescriptionTile(
+            label = "Recupero",
+            value = rest ?: "—",
+            container = MaterialTheme.colorScheme.surfaceContainer,
+            content = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.weight(1f)
+        )
+        PrescriptionTile(
+            label = "Ultimo max",
+            value = lastMax?.let { formatWeight(it) } ?: "—",
+            container = MaterialTheme.colorScheme.surfaceContainer,
+            content = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.weight(1f)
+        )
     }
 }
 
@@ -65,9 +69,10 @@ private fun PrescriptionTile(label: String, value: String, container: Color, con
         color = container,
         contentColor = content
     ) {
-        Column(Modifier.padding(horizontal = 14.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            Text(label, style = MaterialTheme.typography.labelMedium)
-            Text(value, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+        Column(Modifier.padding(horizontal = 12.dp, vertical = 10.dp)) {
+            Text(label, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold)
+            Text(value, style = MaterialTheme.typography.titleLarge.copy(fontSize = 22.sp), fontWeight = FontWeight.Bold,
+                color = MaterialTheme.colorScheme.onSurface)
         }
     }
 }

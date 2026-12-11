@@ -41,6 +41,12 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.stateDescription
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.matthew.sportiliapp.model.Avviso
 import com.matthew.sportiliapp.newadmin.di.ManualInjection
@@ -58,7 +64,8 @@ fun AvvisiScreen(
     viewModel: AlertsFeedViewModel = viewModel(
         factory = AlertsFeedViewModelFactory(ManualInjection.getAlertsUseCase)
     ),
-    onAlertsShown: (List<Avviso>) -> Unit = {}
+    onAlertsShown: (List<Avviso>) -> Unit = {},
+    seenAtOpen: Set<String> = emptySet()
 ) {
     val state by viewModel.uiState.collectAsState()
     val shown = state
@@ -66,22 +73,30 @@ fun AvvisiScreen(
         if (shown is AlertsFeedUiState.Success) onAlertsShown(shown.alerts)
     }
 
-    AvvisiContent(state = state, onRetry = viewModel::retry)
+    AvvisiContent(state = state, onRetry = viewModel::retry, seenIds = seenAtOpen)
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun AvvisiContent(
     state: AlertsFeedUiState,
-    onRetry: () -> Unit
+    onRetry: () -> Unit,
+    seenIds: Set<String>? = null
 ) {
+    val newCount = (state as? AlertsFeedUiState.Success)?.alerts
+        ?.count { !it.isExpired() && seenIds != null && it.id !in seenIds } ?: 0
     Scaffold(
         contentWindowInsets = WindowInsets(0, 0, 0, 0),
         topBar = {
-            TopAppBar(
-                title = { Text("Avvisi", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold) },
-                windowInsets = WindowInsets(0, 0, 0, 0)
-            )
+            Column {
+                TopAppBar(title = { }, windowInsets = WindowInsets(0, 0, 0, 0))
+                Column(Modifier.padding(start = 16.dp, end = 16.dp, bottom = 12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    if (newCount > 0) Text(if (newCount == 1) "1 nuovo" else "$newCount nuovi",
+                        style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text("Avvisi", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold,
+                        modifier = Modifier.semantics { heading() })
+                }
+            }
         }
     ) { padding ->
         when (val uiState = state) {
@@ -119,38 +134,42 @@ internal fun AvvisiContent(
                     val activeAlerts = orderedAlerts.filterNot { it.isExpired() }
                     val expiredAlerts = orderedAlerts.filter { it.isExpired() }
 
+                    var showExpired by androidx.compose.runtime.saveable.rememberSaveable { androidx.compose.runtime.mutableStateOf(false) }
                     LazyColumn(
                         modifier = Modifier
                             .fillMaxSize()
                             .padding(padding)
                             .padding(horizontal = SportiliSpacing.standard),
-                        verticalArrangement = Arrangement.spacedBy(SportiliSpacing.small),
-                        contentPadding = PaddingValues(bottom = 80.dp)
+                        verticalArrangement = Arrangement.spacedBy(12.dp),
+                        contentPadding = PaddingValues(bottom = 16.dp)
                     ) {
-                        if (activeAlerts.isNotEmpty()) {
+                        if (activeAlerts.isEmpty()) {
                             item {
-                                AlertsSectionTitle(
-                                    title = "Attivi",
-                                    count = activeAlerts.size,
-                                    color = MaterialTheme.colorScheme.primary
-                                )
-                            }
-                            items(activeAlerts, key = { it.id }) { alert ->
-                                AlertCardClean(alert)
+                                Text("Nessun avviso in corso.", style = MaterialTheme.typography.bodyMedium,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(4.dp))
                             }
                         }
-
+                        items(activeAlerts, key = { it.id }) { alert ->
+                            AlertCardClean(alert, isNew = seenIds != null && alert.id !in seenIds)
+                        }
                         if (expiredAlerts.isNotEmpty()) {
-                            item {
-                                AlertsSectionTitle(
-                                    title = "Scaduti",
-                                    count = expiredAlerts.size,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
+                            item(key = "expired-toggle") {
+                                Row(
+                                    Modifier.fillMaxWidth().heightIn(min = 48.dp)
+                                        .clickable(role = Role.Button) { showExpired = !showExpired }
+                                        .semantics { stateDescription = if (showExpired) "Aperti" else "Chiusi" }
+                                        .padding(horizontal = 4.dp),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Text("Avvisi scaduti (${expiredAlerts.size})", style = MaterialTheme.typography.titleSmall,
+                                        fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        modifier = Modifier.weight(1f).semantics { heading() })
+                                    Icon(com.matthew.sportiliapp.ui.theme.ChevronDownIcon, contentDescription = null,
+                                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        modifier = Modifier.size(20.dp).rotate(if (showExpired) 180f else 0f))
+                                }
                             }
-                            items(expiredAlerts, key = { it.id }) { alert ->
-                                AlertCardClean(alert)
-                            }
+                            if (showExpired) items(expiredAlerts, key = { it.id }) { alert -> AlertCardClean(alert) }
                         }
                     }
                 }
@@ -230,7 +249,7 @@ private fun AlertsSectionTitle(title: String, count: Int, color: Color) {
 }
 
 @Composable
-fun AlertCardClean(alert: Avviso) {
+fun AlertCardClean(alert: Avviso, isNew: Boolean = false) {
     val weight = alert.urgencyWeight()
     val isExpired = alert.isExpired()
     val status = MaterialTheme.sportiliStatusColors
@@ -252,7 +271,8 @@ fun AlertCardClean(alert: Avviso) {
         alert.urgenza?.takeIf { it.isNotBlank() }?.let {
             append(if (weight == 0) "Senza priorità. " else "Priorità $it. ")
         }
-        date?.let { append(if (isExpired) "Scaduto il $it." else "Scade il $it.") }
+        date?.let { append(if (isExpired) "Scaduto il $it." else "Fino al $it.") }
+        if (isNew) append(" Nuovo.")
     }
 
     Surface(
@@ -278,9 +298,14 @@ fun AlertCardClean(alert: Avviso) {
                     color = pillContent
                 )
                 Spacer(Modifier.weight(1f))
+                if (isNew) {
+                    androidx.compose.foundation.layout.Box(Modifier.size(10.dp).clip(androidx.compose.foundation.shape.CircleShape)
+                        .background(com.matthew.sportiliapp.ui.theme.BrandAccent))
+                    Spacer(Modifier.width(8.dp))
+                }
                 date?.let {
                     Text(
-                        text = if (isExpired) "Scaduto il $it" else "Scade il $it",
+                        text = if (isExpired) "Scaduto il $it" else "Fino al $it",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -288,7 +313,7 @@ fun AlertCardClean(alert: Avviso) {
             }
             Text(
                 text = alert.titolo,
-                style = MaterialTheme.typography.titleMedium,
+                style = MaterialTheme.typography.titleMedium.copy(fontSize = 17.sp),
                 fontWeight = FontWeight.Bold,
                 color = MaterialTheme.colorScheme.onSurface
             )
