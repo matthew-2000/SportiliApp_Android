@@ -1,6 +1,13 @@
 package com.matthew.sportiliapp.scheda
 
 import android.content.res.Configuration
+import androidx.activity.compose.BackHandler
+import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.FilledTonalButton
+import com.matthew.sportiliapp.ui.theme.sportiliStatusColors
 import android.widget.Toast
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
@@ -232,31 +239,94 @@ fun EsercizioScreen(
         weightInputError = null
     }
 
+    // Full-screen progress view lives here so it shares the editing dialogs below.
+    var showProgress by remember { mutableStateOf(false) }
+    var pendingSessionDeletion by remember { mutableStateOf<WorkoutWeightSession?>(null) }
+    var historyAction by remember { mutableStateOf<WeightHistoryEntry?>(null) }
+    var showMoreMenu by remember { mutableStateOf(false) }
+    LaunchedEffect(exerciseKey) { showProgress = false }
+    BackHandler(enabled = showProgress) { showProgress = false }
+    val openSessionEditor: () -> Unit = { sessionEditor = WeightSessionEditorContext(sessionKey, currentPartName, prescribedReps) }
+    val openPrimaryEntry: () -> Unit = { if (prescribedReps.isEmpty()) { openWeightEntrySheet() } else { openSessionEditor() } }
+    val openSecondaryEntry: () -> Unit = {
+        if (prescribedReps.isEmpty()) {
+            sessionEditor = WeightSessionEditorContext(sessionKey, currentPartName, emptyList())
+        } else {
+            openWeightEntrySheet()
+        }
+    }
+    val maxPoints = remember(sessions, sortedLogs) { progressPoints(sessions, sortedLogs, ProgressMetric.MAX) }
+    val best = maxPoints.maxOfOrNull { it.value }
+
     Scaffold(
         contentWindowInsets = WindowInsets(0, 0, 0, 0),
         topBar = {
             TopAppBar(
                 title = {
-                    Text(
-                        text = topBarTitle,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
+                    if (showProgress) Column {
+                        Text("Progressi", maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text(currentPartName, style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    } else Text(text = topBarTitle, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 },
                 windowInsets = WindowInsets(0, 0, 0, 0),
                 navigationIcon = {
-                    IconButton(onClick = { navController.popBackStack() }) {
+                    IconButton(onClick = { if (showProgress) showProgress = false else navController.popBackStack() }) {
                         Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Indietro")
                     }
                 },
                 actions = {
-                    if (esercizio != null) {
-                        IconButton(onClick = { showTimerSheet = true }) {
-                            Icon(RecoveryTimerIcon, contentDescription = "Apri timer recupero")
+                    if (esercizio != null && canManageData) {
+                        Box {
+                            IconButton(onClick = { showMoreMenu = true }) {
+                                Icon(Icons.Filled.MoreVert, contentDescription = "Altre azioni")
+                            }
+                            DropdownMenu(expanded = showMoreMenu, onDismissRequest = { showMoreMenu = false }) {
+                                DropdownMenuItem(
+                                    text = { Text(if (prescribedReps.isEmpty()) "Registra pesi per serie" else "Registra un peso singolo") },
+                                    onClick = { showMoreMenu = false; openSecondaryEntry() })
+                                if (!showProgress && history.isNotEmpty()) DropdownMenuItem(
+                                    text = { Text("Tutti i pesi e lo storico") },
+                                    onClick = { showMoreMenu = false; showProgress = true })
+                            }
                         }
                     }
                 }
             )
+        },
+        bottomBar = {
+            if (esercizio != null && !showProgress) {
+                Surface(color = MaterialTheme.colorScheme.background, tonalElevation = 0.dp) {
+                    Column {
+                        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                        Row(
+                            Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = 16.dp, vertical = 12.dp),
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            FilledTonalButton(
+                                onClick = { showTimerSheet = true },
+                                modifier = Modifier.heightIn(min = 52.dp).semantics { contentDescription = "Apri timer di recupero" },
+                                colors = ButtonDefaults.filledTonalButtonColors(
+                                    containerColor = MaterialTheme.sportiliStatusColors.warningContainer,
+                                    contentColor = MaterialTheme.sportiliStatusColors.onWarningContainer)
+                            ) {
+                                Icon(RecoveryTimerIcon, contentDescription = null)
+                                Spacer(Modifier.width(8.dp))
+                                Text(esercizio.riposo?.takeIf { it.isNotBlank() } ?: "Recupero", fontWeight = FontWeight.Bold)
+                            }
+                            Button(
+                                onClick = openPrimaryEntry,
+                                enabled = canManageData,
+                                modifier = Modifier.weight(1f).heightIn(min = 52.dp)
+                            ) {
+                                Icon(Icons.Filled.Add, contentDescription = null)
+                                Spacer(Modifier.width(8.dp))
+                                Text(if (prescribedReps.isEmpty()) "Registra peso" else "Registra pesi", fontWeight = FontWeight.Bold)
+                            }
+                        }
+                    }
+                }
+            }
         }
     ) { padding ->
 
@@ -265,12 +335,50 @@ fun EsercizioScreen(
 
             val imageUrl = exerciseImageUrl(currentPartName)
 
+            if (showProgress) {
+                LazyColumn(
+                    modifier = Modifier.fillMaxSize().padding(padding),
+                    contentPadding = PaddingValues(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(14.dp)
+                ) {
+                    item { Column(verticalArrangement = Arrangement.spacedBy(14.dp)) { ProgressChartCard(sessions, sortedLogs) } }
+                    item {
+                        OutlinedCard {
+                            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                                Text("Storico", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold,
+                                    modifier = Modifier.weight(1f))
+                                Text("Tocca per modificare", style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            }
+                            if (history.isEmpty()) {
+                                Text("Nessun peso registrato.", style = MaterialTheme.typography.bodyMedium)
+                            }
+                            history.forEachIndexed { index, entry ->
+                                if (index > 0) HorizontalDivider(color = MaterialTheme.colorScheme.surfaceVariant)
+                                val session = entry.session
+                                val value = session?.sets?.maxOf { it.weight } ?: entry.single!!.weight
+                                val older = history.drop(index + 1).firstOrNull()
+                                val olderValue = older?.let { it.session?.sets?.maxOf { s -> s.weight } ?: it.single?.weight }
+                                HistoryRow(
+                                    timestamp = entry.timestamp,
+                                    title = "${formatWeight(value)} kg",
+                                    detail = session?.let { s -> s.sets.joinToString(" · ") { it.reps.toString() } + " rip." } ?: "Peso singolo",
+                                    delta = olderValue?.let { value - it },
+                                    isRecord = best != null && value >= best && history.count { h ->
+                                        (h.session?.sets?.maxOf { it.weight } ?: h.single?.weight) == best } == 1,
+                                    onClick = { if (canManageData) { historyAction = entry } }
+                                )
+                            }
+                        }
+                    }
+                }
+            } else
             LazyColumn(
                 modifier = Modifier
                     .fillMaxSize()
                     .padding(padding),
                 contentPadding = PaddingValues(16.dp),
-                verticalArrangement = Arrangement.spacedBy(16.dp)
+                verticalArrangement = Arrangement.spacedBy(14.dp)
             ) {
                 // Single exercise: picture first, then name. Superset: pick the part, then its picture.
                 if (exerciseParts.size > 1) {
@@ -294,42 +402,48 @@ fun EsercizioScreen(
                     }
                     item { ExerciseTitleBlock(title = currentPartName, subtitle = null) }
                 }
+                item { PrescriptionTiles(serie = ex.serie, riposo = ex.riposo, best = best) }
+
                 item {
-                    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                        PrescriptionTiles(serie = ex.serie, riposo = ex.riposo)
-                        Button(
-                            onClick = { showTimerSheet = true },
-                            modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp),
-                            shape = RoundedCornerShape(16.dp)
-                        ) {
-                            Icon(RecoveryTimerIcon, contentDescription = null)
-                            Spacer(Modifier.width(10.dp))
-                            Text("Apri timer di recupero", fontWeight = FontWeight.Bold)
+                    val last = remember(sessions) { lastTimeRows(sessions) }
+                    val latestSingle = sortedLogs.lastOrNull()
+                    when {
+                        last != null && (latestSingle == null || last.first.timestamp >= latestSingle.timestamp) ->
+                            LastTimeCard(last.first, last.second)
+                        latestSingle != null -> OutlinedCard {
+                            LatestWeightSummary(
+                                label = if (sessions.isEmpty()) "Ultimo peso" else "Ultimo peso singolo",
+                                weight = latestSingle.weight,
+                                previousWeight = sortedLogs.getOrNull(sortedLogs.size - 2)?.weight,
+                                dateText = summaryDateFormatter.format(Date(latestSingle.timestamp))
+                            )
+                        }
+                        else -> OutlinedCard {
+                            EmptyStateCard(
+                                title = "Nessun peso registrato",
+                                message = "Registra i pesi di oggi con il pulsante in basso."
+                            )
                         }
                     }
-                }
-                ex.notePT?.takeIf { it.isNotBlank() }?.let { note ->
-                    item {
-                        Surface(
-                            shape = RoundedCornerShape(16.dp),
-                            color = MaterialTheme.colorScheme.surface,
-                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
-                        ) {
-                            Column(Modifier.fillMaxWidth().padding(16.dp)) { CoachNotesRow(text = note) }
-                        }
+                    sessionsError?.let {
+                        Text(it, color = MaterialTheme.colorScheme.error)
+                        TextButton(onClick = viewModel::retryWeightSessions) { Text("Riprova") }
                     }
                 }
 
+                if (maxPoints.isNotEmpty()) {
+                    item { ProgressPreviewCard(maxPoints, onOpen = { showProgress = true }) }
+                }
+
+                ex.notePT?.takeIf { it.isNotBlank() }?.let { note ->
+                    item { OutlinedCard { CoachNotesRow(text = note) } }
+                }
+
                 item {
-                    SectionHeader(title = "Note personali")
-                    ElevatedCard(
-                        shape = RoundedCornerShape(18.dp),
-                        colors = CardDefaults.elevatedCardColors(
-                            containerColor = MaterialTheme.colorScheme.surface
-                        )
-                    ) {
+                    OutlinedCard {
+                        Text("Note personali", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
                         var expanded by remember(exerciseKey, savedNote) { mutableStateOf(false) }
-                        Column(modifier = Modifier.padding(16.dp)) {
+                        Column {
                             if (savedNote.isBlank()) {
                                 Text(
                                     text = "Nessuna nota salvata.",
@@ -355,118 +469,6 @@ fun EsercizioScreen(
                                 enabled = canManageData,
                                 onTap = { noteError = null; showNotesSheet = true }
                             )
-                        }
-                    }
-                }
-
-                item {
-                    SectionHeader(title = "Pesi registrati")
-                    sortedLogs.lastOrNull()?.let { latest ->
-                        LatestWeightSummary(
-                            label = if (sessions.isEmpty()) "Ultimo peso" else "Ultimo peso singolo",
-                            weight = latest.weight,
-                            previousWeight = sortedLogs.getOrNull(sortedLogs.size - 2)?.weight,
-                            dateText = summaryDateFormatter.format(Date(latest.timestamp))
-                        )
-                    }
-                    Button(onClick = {
-                        if (prescribedReps.isEmpty()) openWeightEntrySheet()
-                        else sessionEditor = WeightSessionEditorContext(sessionKey, currentPartName, prescribedReps)
-                    }, enabled = canManageData,
-                        modifier = Modifier.fillMaxWidth().padding(top = 12.dp)) {
-                        Icon(Icons.Filled.Add, contentDescription = null)
-                        Spacer(Modifier.width(8.dp))
-                        Text(if (prescribedReps.isEmpty()) "Registra peso" else "Registra pesi per serie")
-                    }
-                    TextButton(onClick = {
-                        if (prescribedReps.isEmpty()) sessionEditor = WeightSessionEditorContext(sessionKey, currentPartName, emptyList())
-                        else openWeightEntrySheet()
-                    }, enabled = canManageData) {
-                        Text(if (prescribedReps.isEmpty()) "Registra pesi per serie" else "Registra un peso singolo")
-                    }
-                    sessionsError?.let {
-                        Text(it, color = MaterialTheme.colorScheme.error)
-                        TextButton(onClick = viewModel::retryWeightSessions) { Text("Riprova") }
-                    }
-                }
-
-                item {
-                    if (history.isEmpty()) {
-                        ElevatedCard(
-                            shape = RoundedCornerShape(18.dp),
-                            colors = CardDefaults.elevatedCardColors(
-                                containerColor = MaterialTheme.colorScheme.surface
-                            )
-                        ) {
-                            EmptyStateCard(
-                                title = "Nessun peso registrato",
-                                message = "Aggiungi il peso usato oggi con i pulsanti qui sopra."
-                            )
-                        }
-                    } else if (recentLogs.isNotEmpty()) {
-                        val chartEntries = remember(recentLogs) {
-                            recentLogs.map { WeightLogEntry(weight = it.weight, timestamp = it.timestamp) }
-                        }
-                        ElevatedCard(
-                            shape = RoundedCornerShape(18.dp),
-                            colors = CardDefaults.elevatedCardColors(
-                                containerColor = MaterialTheme.colorScheme.surface
-                            )
-                        ) {
-                            Column(modifier = Modifier.padding(16.dp)) {
-                                Row(
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(10.dp)
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Filled.DateRange, // “proxy” icon (no chart icon in base set)
-                                        contentDescription = null,
-                                        tint = MaterialTheme.colorScheme.onSurfaceVariant
-                                    )
-                                    Text(
-                                        text = "Pesi singoli · ultime 10 registrazioni",
-                                        style = MaterialTheme.typography.titleSmall,
-                                        fontWeight = FontWeight.SemiBold
-                                    )
-                                }
-                                Spacer(modifier = Modifier.height(12.dp))
-                                WeightProgressSummary(entries = chartEntries)
-                                Spacer(modifier = Modifier.height(12.dp))
-                                WeightProgressChart(entries = chartEntries)
-                            }
-                        }
-                    }
-                }
-
-                if (history.isNotEmpty()) {
-                    items(history, key = { it.id }) { entry ->
-                        val session = entry.session
-                        if (session != null) {
-                            WeightSessionHistoryCard(
-                                session = session,
-                                previous = sessions.lastOrNull { it.timestamp < session.timestamp && it.matches(session.sets.map { set -> set.reps }) },
-                                onEdit = { sessionEditor = WeightSessionEditorContext(sessionKey, currentPartName, emptyList(), session) },
-                                onDelete = { success, failure ->
-                                    viewModel.deleteWeightSession(sessionKey, session.id, success, { message ->
-                                        // Keep errors visible even if RTDB temporarily removed the row locally.
-                                        alertMessage = message
-                                        failure(message)
-                                    })
-                                }
-                            )
-                        } else {
-                        val record = entry.single!!
-                        WeightLogSwipeCard(
-                            record = record,
-                            dateText = summaryDateFormatter.format(Date(record.timestamp)),
-                            enabled = canManageData,
-                            onEdit = {
-                                dialogExerciseKey = exerciseKey
-                                weightDialogMode = WeightDialogMode.Edit(record)
-                                weightInput = editingString(record.weight)
-                            },
-                            onDelete = { pendingDeletionRecord = record }
-                        )
                         }
                     }
                 }
@@ -713,6 +715,54 @@ fun EsercizioScreen(
                         noteError = null; confirmsDiscard = false; showNotesSheet = false
                     }) { Text("Scarta modifiche") } },
                     dismissButton = { TextButton(onClick = { confirmsDiscard = false }) { Text("Continua a modificare") } })
+            }
+
+            historyAction?.let { entry ->
+                val session = entry.session
+                AlertDialog(
+                    onDismissRequest = { historyAction = null },
+                    title = { Text(sessionDate(entry.timestamp)) },
+                    text = {
+                        Text(session?.sets?.joinToString("\n") { "${it.reps} rip. × ${formatWeight(it.weight)} kg" }
+                            ?: "Peso singolo: ${formatWeight(entry.single!!.weight)} kg")
+                    },
+                    confirmButton = {
+                        TextButton(onClick = {
+                            historyAction = null
+                            if (session != null) {
+                                sessionEditor = WeightSessionEditorContext(sessionKey, currentPartName, emptyList(), session)
+                            } else {
+                                val record = entry.single!!
+                                dialogExerciseKey = exerciseKey
+                                weightDialogMode = WeightDialogMode.Edit(record)
+                                weightInput = editingString(record.weight)
+                            }
+                        }) { Text("Modifica") }
+                    },
+                    dismissButton = {
+                        TextButton(onClick = {
+                            historyAction = null
+                            if (session != null) { pendingSessionDeletion = session } else { pendingDeletionRecord = entry.single }
+                        }) { Text("Elimina", color = MaterialTheme.colorScheme.error) }
+                    }
+                )
+            }
+
+            pendingSessionDeletion?.let { session ->
+                AlertDialog(
+                    onDismissRequest = { pendingSessionDeletion = null },
+                    title = { Text("Eliminare questa registrazione di pesi?") },
+                    text = { Text(sessionDate(session.timestamp)) },
+                    confirmButton = {
+                        Button(onClick = {
+                            pendingSessionDeletion = null
+                            viewModel.deleteWeightSession(sessionKey, session.id,
+                                { Toast.makeText(context, "Pesi eliminati", Toast.LENGTH_SHORT).show() },
+                                { message -> alertMessage = message })
+                        }) { Text("Elimina pesi") }
+                    },
+                    dismissButton = { TextButton(onClick = { pendingSessionDeletion = null }) { Text("Annulla") } }
+                )
             }
 
             pendingDeletionRecord?.let { record ->

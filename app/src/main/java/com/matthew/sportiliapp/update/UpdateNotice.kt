@@ -1,5 +1,25 @@
 package com.matthew.sportiliapp.update
 
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import com.matthew.sportiliapp.ui.theme.sportiliStatusColors
 import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.Intent
@@ -70,9 +90,9 @@ object UpdateNotice {
     }
 }
 
-/** Reads the latest version once per launch and shows a dismissible dialog when useful. */
+/** Reads the latest version once per launch and shows a small dismissible card when useful. Never blocks. */
 @Composable
-fun UpdateNoticeHost() {
+fun UpdateNoticeHost(modifier: Modifier = Modifier) {
     val context = LocalContext.current
     var latest by remember { mutableStateOf<Long?>(null) }
 
@@ -91,13 +111,26 @@ fun UpdateNoticeHost() {
 
     val pending = latest ?: return
     val later = { UpdateNotice.dismiss(context, pending); latest = null }
-    AlertDialog(
-        onDismissRequest = later,
-        title = { Text("Aggiornamento disponibile") },
-        text = { Text("È disponibile una nuova versione di SportiliApp. Puoi aggiornarla ora o continuare a usare questa.") },
-        confirmButton = {
-            TextButton(onClick = { later(); UpdateNotice.openStore(context) }) { Text("Aggiorna") }
-        },
-        dismissButton = { TextButton(onClick = later) { Text("Più tardi") } }
-    )
+    UpdateBanner(modifier = modifier, onUpdate = { later(); UpdateNotice.openStore(context) }, onLater = later)
+}
+
+@Composable
+fun UpdateBanner(modifier: Modifier = Modifier, onUpdate: () -> Unit, onLater: () -> Unit) {
+    val colors = MaterialTheme.sportiliStatusColors
+    Surface(
+        modifier = modifier.fillMaxWidth().semantics { liveRegion = LiveRegionMode.Polite },
+        shape = RoundedCornerShape(18.dp),
+        color = colors.infoContainer,
+        contentColor = colors.onInfoContainer,
+        shadowElevation = 4.dp
+    ) {
+        Row(Modifier.padding(start = 16.dp, end = 4.dp, top = 8.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text("Aggiornamento disponibile", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+                Text("Puoi continuare a usare questa versione.", style = MaterialTheme.typography.bodySmall)
+            }
+            TextButton(onClick = onUpdate) { Text("Aggiorna", fontWeight = FontWeight.Bold, color = colors.onInfoContainer) }
+            IconButton(onClick = onLater) { Icon(Icons.Filled.Close, contentDescription = "Più tardi") }
+        }
+    }
 }

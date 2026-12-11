@@ -7,6 +7,12 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.Dp
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.input.KeyboardType
@@ -35,6 +41,19 @@ private data class WeightSetDraft(val reps: String = "", val weight: String = ""
     }
 }
 
+/** One step on the weight stepper. */
+internal const val WEIGHT_STEP = 2.5
+
+internal fun steppedWeight(current: String, fallback: Double?, delta: Double): String {
+    val base = parsedWeightInput(current) ?: fallback ?: 0.0
+    val next = (base + delta).coerceAtLeast(0.0)
+    return if (next <= 0.0) "" else formatWeight(next)
+}
+
+internal fun steppedReps(current: String, delta: Int): String =
+    ((current.toIntOrNull() ?: 0) + delta).coerceIn(1, 1000).toString()
+
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun WeightSessionEditor(
     context: WeightSessionEditorContext,
@@ -52,80 +71,122 @@ internal fun WeightSessionEditor(
     var confirmsDiscard by remember { mutableStateOf(false) }
     val reps = rows.mapNotNull { it.reps.toIntOrNull() }
     val previous = sessions.lastOrNull { it.id != context.id && reps.size == rows.size && it.matches(reps) }
+    // Shown next to each set: the last session with the same number of sets, even if reps changed.
+    val reference = previous ?: sessions.filter { it.id != context.id && it.sets.size == rows.size }.maxByOrNull { it.timestamp }
     val close = {
         if (!saving) {
             if (rows != initial) confirmsDiscard = true else onDismiss()
         }
     }
+    val currentDirty by rememberUpdatedState(rows != initial)
+    val currentSaving by rememberUpdatedState(saving)
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true, confirmValueChange = { value ->
+        if (value == SheetValue.Hidden && (currentSaving || currentDirty)) {
+            if (!currentSaving) confirmsDiscard = true
+            false
+        } else true
+    })
+    val save = {
+        if (!saving) {
+            val sets = rows.mapNotNull { it.value() }
+            if (sets.size != rows.size) {
+                error = "Controlla ripetizioni e pesi di tutte le serie."
+            } else {
+                error = null
+                saving = true
+                onSave(WorkoutWeightSession(context.id, context.timestamp, sets), {
+                    saving = false
+                    onDismiss()
+                }, { saving = false; error = it })
+            }
+        }
+    }
 
-    AlertDialog(
+    ModalBottomSheet(
         onDismissRequest = close,
-        properties = DialogProperties(dismissOnBackPress = !saving, dismissOnClickOutside = !saving),
-        title = { Text(if (context.session == null) "Registra pesi per serie" else "Modifica pesi") },
-        text = {
-            Column(Modifier.fillMaxWidth().heightIn(max = 520.dp).verticalScroll(rememberScrollState()),
-                verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                Text(context.name, style = MaterialTheme.typography.titleMedium)
-                Text("Inserisci il peso usato in ogni serie. Correggi le ripetizioni se sono diverse da quelle previste.", style = MaterialTheme.typography.bodySmall)
+        sheetState = sheetState,
+        properties = ModalBottomSheetProperties(shouldDismissOnBackPress = !saving)
+    ) {
+        Column(Modifier.fillMaxWidth().imePadding().navigationBarsPadding()) {
+            Column(
+                Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()).padding(horizontal = 16.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                Text(if (context.session == null) "Registra pesi" else "Modifica pesi",
+                    style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
+                Text("${context.name} · i kg salgono o scendono di 2,5. Puoi anche scriverli.",
+                    style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 if (context.session == null) {
                     if (previous != null) {
-                        TextButton(onClick = {
+                        FilledTonalButton(onClick = {
                             rows = rows.mapIndexed { index, row -> row.copy(weight = previous.sets[index].weight.toString()) }
                             error = null
-                        }, enabled = !saving) { Text("Usa ultimi pesi") }
-                        Text("Ultimi pesi con queste ripetizioni: ${sessionDate(previous.timestamp)}", style = MaterialTheme.typography.bodySmall)
-                    } else {
-                        Text("Nessun peso da riutilizzare con queste ripetizioni. Inserisci i kg di ogni serie.")
+                        }, enabled = !saving) { Text("Usa gli ultimi pesi") }
+                        Text("Dall’allenamento del ${sessionDate(previous.timestamp)}", style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                 }
                 rows.forEachIndexed { index, row ->
-                    Text("Serie ${index + 1}", style = MaterialTheme.typography.titleSmall)
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedTextField(value = row.reps, onValueChange = { value ->
-                        rows = rows.mapIndexed { i, item -> if (i == index) item.copy(reps = value) else item }
-                    }, label = { Text("Rip.") }, singleLine = true,
-                        modifier = Modifier.weight(1f).semantics { contentDescription = "Ripetizioni serie ${index + 1}" },
-                        enabled = !saving, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number))
-                    OutlinedTextField(value = row.weight, onValueChange = { value ->
-                        rows = rows.mapIndexed { i, item -> if (i == index) item.copy(weight = value) else item }
-                    }, label = { Text("Peso (kg)") }, singleLine = true,
-                        modifier = Modifier.weight(1f).semantics { contentDescription = "Peso (kg) serie ${index + 1}" },
-                        enabled = !saving, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal))
-                    if (rows.size > 1) {
-                        IconButton(onClick = { rows = rows.filterIndexed { i, _ -> i != index } }, enabled = !saving) {
-                            Icon(Icons.Filled.Close, contentDescription = "Rimuovi serie ${index + 1}")
+                    val last = reference?.sets?.getOrNull(index)
+                    Surface(
+                        shape = RoundedCornerShape(18.dp),
+                        color = MaterialTheme.colorScheme.surface,
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+                    ) {
+                        Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Text("Serie ${index + 1}", style = MaterialTheme.typography.titleSmall,
+                                    fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+                                if (last != null) Text("Ultima volta: ${last.reps} × ${sessionWeight(last.weight)} kg",
+                                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                if (rows.size > 1) {
+                                    IconButton(onClick = { rows = rows.filterIndexed { i, _ -> i != index } }, enabled = !saving) {
+                                        Icon(Icons.Filled.Close, contentDescription = "Rimuovi serie ${index + 1}")
+                                    }
+                                }
+                            }
+                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically) {
+                                StepperField(
+                                    value = row.reps, unit = "rip.", description = "Ripetizioni serie ${index + 1}",
+                                    keyboard = KeyboardType.Number, enabled = !saving, width = 56.dp,
+                                    onMinus = { rows = rows.update(index) { it.copy(reps = steppedReps(it.reps, -1)) } },
+                                    onPlus = { rows = rows.update(index) { it.copy(reps = steppedReps(it.reps, 1)) } },
+                                    onValue = { v -> rows = rows.update(index) { it.copy(reps = v) } }
+                                )
+                                StepperField(
+                                    value = row.weight, unit = "kg", description = "Peso (kg) serie ${index + 1}",
+                                    keyboard = KeyboardType.Decimal, enabled = !saving, width = 80.dp,
+                                    onMinus = { rows = rows.update(index) { it.copy(weight = steppedWeight(it.weight, last?.weight, -WEIGHT_STEP)) } },
+                                    onPlus = { rows = rows.update(index) { it.copy(weight = steppedWeight(it.weight, last?.weight, WEIGHT_STEP)) } },
+                                    onValue = { v -> rows = rows.update(index) { it.copy(weight = v) } }
+                                )
+                            }
                         }
                     }
-                    }
-                    HorizontalDivider()
                 }
                 if (rows.size < 20) {
-                    TextButton(onClick = { rows = rows + WeightSetDraft() }, enabled = !saving) { Text("Aggiungi serie") }
-                }
-                Text("Compila tutte le serie prima di salvare. Per i decimali puoi usare la virgola o il punto.", style = MaterialTheme.typography.bodySmall)
-                error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
-                if (saving) { CircularProgressIndicator(); Text("Salvataggio pesi…") }
-            }
-        },
-        confirmButton = {
-            TextButton(enabled = !saving, onClick = {
-                if (!saving) {
-                    val sets = rows.mapNotNull { it.value() }
-                    if (sets.size != rows.size) {
-                        error = "Controlla ogni serie: ripetizioni da 1 a 1000 e peso maggiore di zero."
-                    } else {
-                        error = null
-                        saving = true
-                        onSave(WorkoutWeightSession(context.id, context.timestamp, sets), {
-                            saving = false
-                            onDismiss()
-                        }, { saving = false; error = it })
+                    TextButton(onClick = { rows = rows + (rows.lastOrNull()?.copy() ?: WeightSetDraft()) }, enabled = !saving,
+                        modifier = Modifier.align(Alignment.CenterHorizontally)) {
+                        Icon(Icons.Filled.Add, contentDescription = null)
+                        Spacer(Modifier.width(6.dp))
+                        Text("Aggiungi serie")
                     }
                 }
-            }) { Text("Salva pesi") }
-        },
-        dismissButton = { TextButton(onClick = close, enabled = !saving) { Text("Annulla") } }
-    )
+                error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+                if (saving) Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    CircularProgressIndicator(Modifier.size(20.dp)); Text("Salvataggio pesi…")
+                }
+            }
+            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+            Row(Modifier.fillMaxWidth().padding(16.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                OutlinedButton(onClick = close, enabled = !saving, modifier = Modifier.weight(1f).heightIn(min = 52.dp)) { Text("Annulla") }
+                Button(onClick = save, enabled = !saving, modifier = Modifier.weight(2f).heightIn(min = 52.dp)) {
+                    Text("Salva pesi", fontWeight = FontWeight.Bold)
+                }
+            }
+        }
+    }
     if (confirmsDiscard) {
         AlertDialog(onDismissRequest = { confirmsDiscard = false }, title = { Text("Scartare i pesi inseriti?") },
             confirmButton = { TextButton(onClick = onDismiss) { Text("Scarta modifiche") } },
@@ -133,8 +194,32 @@ internal fun WeightSessionEditor(
     }
 }
 
+private fun <T> List<T>.update(index: Int, change: (T) -> T): List<T> = mapIndexed { i, item -> if (i == index) change(item) else item }
+
+@Composable
+private fun StepperField(
+    value: String, unit: String, description: String, keyboard: KeyboardType, enabled: Boolean, width: Dp,
+    onMinus: () -> Unit, onPlus: () -> Unit, onValue: (String) -> Unit
+) {
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+        FilledTonalIconButton(onClick = onMinus, enabled = enabled) {
+            Icon(com.matthew.sportiliapp.ui.theme.MinusIcon, contentDescription = "Meno ${description.lowercase()}")
+        }
+        OutlinedTextField(
+            value = value, onValueChange = onValue, singleLine = true, enabled = enabled,
+            suffix = { Text(unit, style = MaterialTheme.typography.labelSmall) },
+            textStyle = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+            keyboardOptions = KeyboardOptions(keyboardType = keyboard),
+            modifier = Modifier.width(width + 32.dp).semantics { contentDescription = description }
+        )
+        FilledTonalIconButton(onClick = onPlus, enabled = enabled) {
+            Icon(Icons.Filled.Add, contentDescription = "Più ${description.lowercase()}")
+        }
+    }
+}
+
 internal fun sessionDate(timestamp: Long): String = SimpleDateFormat("dd MMM yyyy HH:mm", Locale.ITALIAN).format(Date(timestamp))
-private fun sessionWeight(weight: Double) = java.text.NumberFormat.getNumberInstance(Locale.ITALIAN).apply {
+internal fun sessionWeight(weight: Double) = java.text.NumberFormat.getNumberInstance(Locale.ITALIAN).apply {
     maximumFractionDigits = 2
 }.format(weight)
 

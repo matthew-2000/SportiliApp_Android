@@ -1,5 +1,9 @@
 package com.matthew.sportiliapp
 
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.draw.clip
+import androidx.compose.foundation.shape.RoundedCornerShape
 import android.content.Context
 import android.util.Log
 import androidx.compose.foundation.Image
@@ -166,21 +170,25 @@ internal fun LoginContent(
                     .widthIn(max = 520.dp)
                     .fillMaxWidth()
                     .verticalScroll(rememberScrollState())
-                    .padding(horizontal = 24.dp, vertical = if (compact) 16.dp else 32.dp),
+                    .padding(horizontal = 24.dp, vertical = if (compact) 16.dp else 48.dp),
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
-                if (compact) {
-                    FlowRow(
-                        horizontalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterHorizontally),
-                        verticalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        Image(painterResource(R.drawable.icon), contentDescription = null, modifier = Modifier.size(48.dp))
-                        Text("SportiliApp", style = MaterialTheme.typography.headlineLarge)
-                    }
-                } else {
-                    Image(painterResource(R.drawable.icon), contentDescription = null, modifier = Modifier.size(88.dp))
-                    Spacer(Modifier.height(12.dp))
-                    Text("SportiliApp", style = MaterialTheme.typography.headlineLarge)
+                Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(if (compact) 8.dp else 12.dp)) {
+                    Image(
+                        painterResource(R.drawable.icon), contentDescription = null,
+                        modifier = Modifier.size(if (compact) 48.dp else 72.dp).clip(RoundedCornerShape(if (compact) 14.dp else 22.dp))
+                    )
+                    if (!compact) Spacer(Modifier.height(8.dp))
+                    Text(
+                        "Allenati con la tua scheda",
+                        style = if (compact) MaterialTheme.typography.headlineSmall else MaterialTheme.typography.headlineMedium,
+                        fontWeight = FontWeight.Bold
+                    )
+                    if (!compact) Text(
+                        "Inserisci il codice che ti ha dato il trainer di Palestra Sportilia.",
+                        style = MaterialTheme.typography.bodyLarge,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
                 }
                 Spacer(Modifier.height(if (compact) 16.dp else 24.dp))
                 OutlinedTextField(
@@ -203,8 +211,9 @@ internal fun LoginContent(
                     keyboardActions = KeyboardActions(onGo = { onSubmit() }),
                     singleLine = true,
                     enabled = !isSubmitting,
+                    textStyle = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold, letterSpacing = 4.sp),
                     modifier = Modifier.fillMaxWidth().onFocusChanged { codeFocused = it.isFocused },
-                    shape = MaterialTheme.shapes.small,
+                    shape = RoundedCornerShape(14.dp),
                     colors = OutlinedTextFieldDefaults.colors(
                         focusedBorderColor = MaterialTheme.colorScheme.primary,
                         focusedLabelColor = MaterialTheme.colorScheme.primary,
@@ -216,7 +225,8 @@ internal fun LoginContent(
                     onClick = onSubmit,
                     modifier = Modifier
                         .fillMaxWidth()
-                        .heightIn(min = 48.dp),
+                        .heightIn(min = 56.dp),
+                    shape = RoundedCornerShape(28.dp),
                     enabled = !isSubmitting,
                     colors = ButtonDefaults.buttonColors(
                         containerColor = MaterialTheme.colorScheme.primary,
@@ -237,7 +247,8 @@ internal fun LoginContent(
                         }
                         Text(
                             text = if (isSubmitting) "Accesso in corso…" else "Accedi",
-                            style = MaterialTheme.typography.labelLarge
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.Bold
                         )
                     }
                 }

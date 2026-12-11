@@ -22,6 +22,17 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material.icons.filled.Check
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import com.matthew.sportiliapp.model.ExerciseDataKey
+import com.matthew.sportiliapp.model.UserExerciseData
+import com.matthew.sportiliapp.model.WorkoutWeightSession
+import kotlinx.coroutines.launch
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -70,6 +81,15 @@ fun GiornoScreen(navController: NavHostController, giornoId: String, viewModel: 
     val scheda by viewModel.scheda.observeAsState()
     val isLoading by viewModel.isLoading.observeAsState(true)
     val giorno = scheda?.giorni?.get(giornoId)
+    val exerciseData by viewModel.userExerciseData.observeAsState(initial = emptyMap())
+    val allSessions by viewModel.weightSessions.observeAsState(initial = emptyMap())
+    val doneToday = remember(giorno, exerciseData, allSessions) {
+        giorno?.gruppiMuscolari?.values?.flatMap { it.esercizi.entries }
+            ?.filter { (_, e) -> isLoggedToday(e.name, viewModel::exerciseKeyFromName, exerciseData, allSessions) }
+            ?.map { it.key }?.toSet().orEmpty()
+    }
+    val listState = rememberLazyListState()
+    val scope = rememberCoroutineScope()
 
     Scaffold(
         contentWindowInsets = WindowInsets(0, 0, 0, 0),
@@ -97,12 +117,22 @@ fun GiornoScreen(navController: NavHostController, giornoId: String, viewModel: 
         },
         content = { padding ->
             if (giorno != null) {
+                val groups = giorno.gruppiMuscolari.entries.toList()
+                val total = groups.sumOf { it.value.esercizi.size }
                 LazyColumn(
+                    state = listState,
                     modifier = Modifier.padding(padding),
                     contentPadding = PaddingValues(top = 4.dp, bottom = 16.dp)
                 ) {
-                    items(giorno.gruppiMuscolari.entries.toList(), key = { it.key }) { (gruppoId, gruppo) ->
-                        GruppoSection(gruppo = gruppo, navController, gruppoId, giornoId)
+                    item(key = "header") {
+                        DayHeader(
+                            done = doneToday.size, total = total,
+                            groups = groups.map { it.value.nome to it.value.esercizi.size },
+                            onGroup = { index -> scope.launch { listState.animateScrollToItem(index + 1) } }
+                        )
+                    }
+                    items(groups, key = { it.key }) { (gruppoId, gruppo) ->
+                        GruppoSection(gruppo = gruppo, navController, gruppoId, giornoId, doneToday)
                     }
                 }
             } else {
@@ -151,7 +181,7 @@ internal fun daySummary(giorno: Giorno): String {
 }
 
 @Composable
-fun GruppoSection(gruppo: GruppoMuscolare, navController: NavHostController, gruppoId: String, giornoId: String) {
+fun GruppoSection(gruppo: GruppoMuscolare, navController: NavHostController, gruppoId: String, giornoId: String, doneToday: Set<String> = emptySet()) {
     Column(
         modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp)
@@ -176,7 +206,7 @@ fun GruppoSection(gruppo: GruppoMuscolare, navController: NavHostController, gru
         }
         gruppo.esercizi.forEach { (esercizioId, esercizio) ->
             key(esercizioId) {
-                EsercizioRow(esercizio = esercizio) {
+                EsercizioRow(esercizio = esercizio, done = esercizioId in doneToday) {
                     // Passa solo gli ID nella route
                     navController.navigate("esercizio/$giornoId/$gruppoId/$esercizioId")
                 }
@@ -187,7 +217,7 @@ fun GruppoSection(gruppo: GruppoMuscolare, navController: NavHostController, gru
 
 /** Compact row: picture, name, prescription and rest as chips. Supersets list their parts joined by a line. */
 @Composable
-fun EsercizioRow(esercizio: Esercizio, onClick: () -> Unit) {
+fun EsercizioRow(esercizio: Esercizio, done: Boolean = false, onClick: () -> Unit) {
     val parts = exerciseNameParts(esercizio.name)
     val largeText = LocalDensity.current.fontScale >= 1.3f
     Surface(
@@ -241,12 +271,76 @@ fun EsercizioRow(esercizio: Esercizio, onClick: () -> Unit) {
                     }
                 }
             }
-            Icon(
-                Icons.AutoMirrored.Filled.KeyboardArrowRight,
-                contentDescription = null,
-                tint = MaterialTheme.colorScheme.outline
-            )
+            if (done) {
+                Surface(shape = CircleShape, color = MaterialTheme.sportiliStatusColors.successContainer,
+                    modifier = Modifier.size(28.dp)) {
+                    Box(contentAlignment = Alignment.Center) {
+                        Icon(Icons.Filled.Check, contentDescription = "Pesi registrati oggi",
+                            tint = MaterialTheme.sportiliStatusColors.onSuccessContainer, modifier = Modifier.size(18.dp))
+                    }
+                }
+            } else {
+                Icon(
+                    Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.outline
+                )
+            }
         }
+    }
+}
+
+/** Today's progress and quick jumps to each muscle group. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun DayHeader(done: Int, total: Int, groups: List<Pair<String, Int>>, onGroup: (Int) -> Unit) {
+    Column(Modifier.padding(horizontal = 16.dp, vertical = 4.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Surface(
+            shape = RoundedCornerShape(18.dp),
+            color = MaterialTheme.colorScheme.surfaceContainerLow,
+            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+        ) {
+            Column(Modifier.fillMaxWidth().padding(14.dp).semantics(mergeDescendants = true) {},
+                verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("Oggi: $done di $total esercizi con pesi", style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.Bold)
+                LinearProgressIndicator(
+                    progress = { if (total == 0) 0f else done.toFloat() / total },
+                    modifier = Modifier.fillMaxWidth().height(8.dp).clip(RoundedCornerShape(4.dp)),
+                    color = BrandAccent,
+                    trackColor = MaterialTheme.colorScheme.surfaceVariant,
+                    drawStopIndicator = {}
+                )
+            }
+        }
+        if (groups.size > 1) {
+            Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                groups.forEachIndexed { index, (name, count) ->
+                    AssistChip(onClick = { onGroup(index) }, label = { Text("$name · $count") })
+                }
+            }
+        }
+    }
+}
+
+/** True when any part of the exercise has a weight saved today, single or per set. */
+internal fun isLoggedToday(
+    name: String,
+    keyFor: (String) -> String,
+    data: Map<String, UserExerciseData>,
+    sessions: Map<String, List<WorkoutWeightSession>>,
+    now: Long = System.currentTimeMillis()
+): Boolean {
+    fun sameDay(ts: Long): Boolean {
+        val a = java.util.Calendar.getInstance().apply { timeInMillis = ts }
+        val b = java.util.Calendar.getInstance().apply { timeInMillis = now }
+        return a.get(java.util.Calendar.YEAR) == b.get(java.util.Calendar.YEAR) &&
+            a.get(java.util.Calendar.DAY_OF_YEAR) == b.get(java.util.Calendar.DAY_OF_YEAR)
+    }
+    return exerciseNameParts(name).any { part ->
+        val logs = data[keyFor(part)]?.weightLogs?.values.orEmpty()
+        logs.any { entry -> entry.timestamp?.let(::sameDay) == true } ||
+            sessions[ExerciseDataKey.canonical(part)].orEmpty().any { sameDay(it.timestamp) }
     }
 }
 

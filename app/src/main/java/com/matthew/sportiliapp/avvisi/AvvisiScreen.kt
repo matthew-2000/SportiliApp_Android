@@ -1,4 +1,10 @@
 package com.matthew.sportiliapp.avvisi
+import androidx.compose.foundation.background
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Surface
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.semantics.heading
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -73,7 +79,7 @@ internal fun AvvisiContent(
         contentWindowInsets = WindowInsets(0, 0, 0, 0),
         topBar = {
             TopAppBar(
-                title = { Text("Avvisi") },
+                title = { Text("Avvisi", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold) },
                 windowInsets = WindowInsets(0, 0, 0, 0)
             )
         }
@@ -214,19 +220,13 @@ fun EmptyAlertsScreen(padding: PaddingValues) {
 
 @Composable
 private fun AlertsSectionTitle(title: String, count: Int, color: Color) {
-    Column(modifier = Modifier.fillMaxWidth()) {
-        Text(
-            text = "$title ($count)",
-            style = MaterialTheme.typography.headlineSmall,
-            color = color,
-            fontWeight = FontWeight.SemiBold
-        )
-        HorizontalDivider(
-            modifier = Modifier.padding(top = 8.dp),
-            thickness = 1.dp,
-            color = MaterialTheme.colorScheme.outlineVariant
-        )
-    }
+    Text(
+        text = "$title ($count)",
+        style = MaterialTheme.typography.titleSmall,
+        color = color,
+        fontWeight = FontWeight.Bold,
+        modifier = Modifier.fillMaxWidth().padding(top = 8.dp, start = 4.dp).semantics { heading() }
+    )
 }
 
 @Composable
@@ -234,13 +234,15 @@ fun AlertCardClean(alert: Avviso) {
     val weight = alert.urgencyWeight()
     val isExpired = alert.isExpired()
     val status = MaterialTheme.sportiliStatusColors
-    val accent = when {
-        isExpired -> MaterialTheme.colorScheme.onSurfaceVariant
-        weight == 3 -> MaterialTheme.colorScheme.onErrorContainer
-        weight == 2 -> status.onWarningContainer
-        else -> status.onInfoContainer
+    val (pillLabel, pillContainer, pillContent) = when {
+        isExpired -> Triple("Concluso", MaterialTheme.colorScheme.surfaceVariant, MaterialTheme.colorScheme.onSurfaceVariant)
+        weight == 3 -> Triple("Importante", MaterialTheme.colorScheme.errorContainer, MaterialTheme.colorScheme.onErrorContainer)
+        weight == 2 -> Triple("Da sapere", status.warningContainer, status.onWarningContainer)
+        else -> Triple("Info", status.infoContainer, status.onInfoContainer)
     }
-    val icon = if (!isExpired && weight >= 2) Icons.Filled.Warning else Icons.Filled.Info
+    val date = alert.scadenza?.let { deadline ->
+        Instant.ofEpochMilli(deadline).atZone(ZoneId.systemDefault()).toLocalDate().format(alertDateFormatter)
+    }
     val description = buildString {
         append(alert.titolo)
         append(". ")
@@ -250,80 +252,57 @@ fun AlertCardClean(alert: Avviso) {
         alert.urgenza?.takeIf { it.isNotBlank() }?.let {
             append(if (weight == 0) "Senza priorità. " else "Priorità $it. ")
         }
-        alert.scadenza?.let { deadline ->
-            val date = Instant.ofEpochMilli(deadline)
-                .atZone(ZoneId.systemDefault())
-                .toLocalDate()
-                .format(alertDateFormatter)
-            append(if (isExpired) "Scaduto il $date." else "Scade il $date.")
-        }
+        date?.let { append(if (isExpired) "Scaduto il $it." else "Scade il $it.") }
     }
 
-    OutlinedCard(
+    Surface(
         modifier = Modifier
             .fillMaxWidth()
-            .semantics(mergeDescendants = true) {
-                contentDescription = description
-            },
-        border = BorderStroke(1.dp, accent.copy(alpha = if (isExpired) 0.25f else 0.45f)),
-        colors = CardDefaults.outlinedCardColors(containerColor = MaterialTheme.colorScheme.surface)
+            .alpha(if (isExpired) 0.72f else 1f)
+            .semantics(mergeDescendants = true) { contentDescription = description },
+        shape = RoundedCornerShape(20.dp),
+        color = MaterialTheme.colorScheme.surface,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
     ) {
         Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(SportiliSpacing.standard),
-            verticalArrangement = Arrangement.spacedBy(10.dp)
+            modifier = Modifier.fillMaxWidth().padding(SportiliSpacing.standard),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Icon(
-                    imageVector = icon,
-                    contentDescription = null,
-                    tint = accent,
-                    modifier = Modifier.size(20.dp)
-                )
-                Spacer(Modifier.width(SportiliSpacing.compact))
                 Text(
-                    text = when (weight) {
-                        3 -> "Priorità alta"
-                        2 -> "Priorità media"
-                        1 -> "Priorità bassa"
-                        else -> "Senza priorità"
-                    },
-                    style = MaterialTheme.typography.labelLarge,
-                    color = accent
+                    pillLabel,
+                    modifier = Modifier.clip(RoundedCornerShape(50)).background(pillContainer)
+                        .padding(horizontal = 10.dp, vertical = 4.dp),
+                    style = MaterialTheme.typography.labelMedium,
+                    fontWeight = FontWeight.SemiBold,
+                    color = pillContent
                 )
+                Spacer(Modifier.weight(1f))
+                date?.let {
+                    Text(
+                        text = if (isExpired) "Scaduto il $it" else "Scade il $it",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
             }
-
             Text(
                 text = alert.titolo,
                 style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.SemiBold,
+                fontWeight = FontWeight.Bold,
                 color = MaterialTheme.colorScheme.onSurface
             )
-
             Text(
                 text = alert.descrizione,
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
-
-            alert.scadenza?.let { deadline ->
-                val date = Instant.ofEpochMilli(deadline)
-                    .atZone(ZoneId.systemDefault())
-                    .toLocalDate()
-                    .format(alertDateFormatter)
-                Text(
-                    text = if (isExpired) "Scaduto il $date" else "Scade il $date",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-            }
         }
     }
 }
 
 private val alertDateFormatter: DateTimeFormatter =
-    DateTimeFormatter.ofPattern("d MMM yyyy", Locale.ITALIAN)
+    DateTimeFormatter.ofPattern("d MMM", Locale.ITALIAN)
 
 private val previewAlerts = listOf(
     Avviso(

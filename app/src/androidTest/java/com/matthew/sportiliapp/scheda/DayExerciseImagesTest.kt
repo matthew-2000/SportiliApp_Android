@@ -99,7 +99,7 @@ class DayExerciseImagesTest {
         }.toMap())
 
         listOf(0, 3, 7, 11, 6, 2, 0, 11, 0).forEach { index ->
-            compose.onNode(hasScrollToIndexAction()).performScrollToIndex(index)
+            compose.onNode(hasScrollToIndexAction()).performScrollToIndex(index + 1)
             compose.waitForIdle()
             assertRowImage(names[index])
         }

@@ -1,5 +1,38 @@
 package com.matthew.sportiliapp
 
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import androidx.compose.material.icons.filled.Person
+import androidx.compose.material.icons.filled.Phone
+import androidx.compose.material3.AssistChip
+import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.Surface
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.sp
+import com.matthew.sportiliapp.ui.theme.BrandAccent
+import com.matthew.sportiliapp.ui.theme.CopyIcon
+import com.matthew.sportiliapp.ui.theme.FlagIcon
+import com.matthew.sportiliapp.ui.theme.OnBrandAccent
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
@@ -61,12 +94,22 @@ private val settingsLinks = listOf(
 )
 
 @Composable
-fun ImpostazioniScreen(navController: NavHostController) {
+fun ImpostazioniScreen(
+    navController: NavHostController,
+    userName: String? = null,
+    userCode: String? = null,
+    workoutUntil: String? = null,
+    onReportProblem: (() -> Unit)? = null
+) {
     val context = LocalContext.current
     val (versionName, buildNumber) = appVersionInfo(context)
     ImpostazioniContent(
         versionName = versionName,
         buildNumber = buildNumber,
+        userName = userName,
+        userCode = userCode,
+        workoutUntil = workoutUntil,
+        onReportProblem = onReportProblem,
         onOpenLink = { url -> openExternalLink(context, url) },
         onLogout = {
             com.matthew.sportiliapp.nativefeatures.WorkoutSurface.clear(context)
@@ -80,23 +123,33 @@ fun ImpostazioniScreen(navController: NavHostController) {
     )
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 internal fun ImpostazioniContent(
     versionName: String,
     buildNumber: String,
     onOpenLink: (String) -> Boolean,
-    onLogout: () -> Unit
+    onLogout: () -> Unit,
+    userName: String? = null,
+    userCode: String? = null,
+    workoutUntil: String? = null,
+    onReportProblem: (() -> Unit)? = null
 ) {
     var showLogoutDialog by remember { mutableStateOf(false) }
     val snackbarHostState = remember { SnackbarHostState() }
     val coroutineScope = rememberCoroutineScope()
+    val clipboard = LocalClipboardManager.current
+    val open: (String, String) -> Unit = { url, label ->
+        if (!onOpenLink(url)) coroutineScope.launch {
+            snackbarHostState.showSnackbar("Impossibile aprire $label. Riprova più tardi.")
+        }
+    }
 
     Scaffold(
         contentWindowInsets = WindowInsets(0, 0, 0, 0),
         topBar = {
             TopAppBar(
-                title = { Text(text = "Impostazioni") },
+                title = { Text(text = "Impostazioni", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold) },
                 windowInsets = WindowInsets(0, 0, 0, 0)
             )
         },
@@ -110,53 +163,60 @@ internal fun ImpostazioniContent(
             contentPadding = PaddingValues(top = 8.dp, bottom = 80.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
-            item {
-                SettingsSection(title = "Informazioni e contatti") {
-                    ListItem(
-                        headlineContent = { Text("Palestra Sportilia") },
-                        supportingContent = {
-                            Text("Via Valle, 22\n83024 Monteforte Irpino (Avellino)\n338 7731977")
-                        },
-                        leadingContent = {
-                            Icon(Icons.Default.Place, contentDescription = null,
-                                tint = MaterialTheme.colorScheme.primary)
-                        }
-                    )
+            if (!userName.isNullOrBlank() || !userCode.isNullOrBlank()) {
+                item {
+                    ProfileCard(userName, userCode, workoutUntil, onCopy = { code ->
+                        clipboard.setText(AnnotatedString(code))
+                        coroutineScope.launch { snackbarHostState.showSnackbar("Codice copiato") }
+                    })
                 }
             }
 
             item {
-                SettingsSection(title = "Link esterni") {
-                    settingsLinks.forEachIndexed { index, link ->
-                        ListItem(
-                            headlineContent = { Text(link.label) },
-                            trailingContent = {
-                                Text("↗", color = MaterialTheme.colorScheme.onSurfaceVariant)
-                            },
-                            colors = ListItemDefaults.colors(
-                                headlineColor = MaterialTheme.colorScheme.primary
-                            ),
-                            modifier = Modifier
-                                .clickable {
-                                    if (!onOpenLink(link.url)) {
-                                        coroutineScope.launch {
-                                            snackbarHostState.showSnackbar(
-                                                "Impossibile aprire ${link.label}. Riprova più tardi."
-                                            )
-                                        }
-                                    }
-                                }
-                                .semantics {
-                                    contentDescription = "${link.label}. Apre fuori dall’app"
-                                }
-                        )
-                        if (index != settingsLinks.lastIndex) HorizontalDivider()
+                SettingsSection(title = "Palestra Sportilia") {
+                    SettingsRow(Icons.Default.Place, "Via Valle, 22", "83024 Monteforte Irpino (Avellino) · Apri in Mappe",
+                        onClick = { open("geo:0,0?q=" + Uri.encode("Via Valle 22, 83024 Monteforte Irpino AV"), "Mappe") })
+                    HorizontalDivider(Modifier.padding(start = 64.dp), color = MaterialTheme.colorScheme.surfaceVariant)
+                    SettingsRow(Icons.Default.Phone, "338 7731977", "Chiama la reception",
+                        onClick = { open("tel:3387731977", "il telefono") })
+                    HorizontalDivider(Modifier.padding(start = 64.dp), color = MaterialTheme.colorScheme.surfaceVariant)
+                    FlowRow(
+                        Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        settingsLinks.forEach { link ->
+                            AssistChip(
+                                onClick = { open(link.url, link.label) },
+                                label = { Text(link.label) },
+                                modifier = Modifier.semantics { contentDescription = "${link.label}. Apre fuori dall’app" }
+                            )
+                        }
+                    }
+                }
+            }
+
+            if (onReportProblem != null) {
+                item {
+                    SettingsSection(title = "Scheda") {
+                        SettingsRow(FlagIcon, "Segnala un problema", "Un esercizio o un peso non torna", onClick = onReportProblem)
                     }
                 }
             }
 
             item {
-                SettingsSection(title = "Sessione") {
+                SettingsSection(title = "App") {
+                    ListItem(
+                        headlineContent = { Text("Versione") },
+                        supportingContent = { Text(versionName) },
+                        colors = ListItemDefaults.colors(containerColor = Color.Transparent)
+                    )
+                    HorizontalDivider(color = MaterialTheme.colorScheme.surfaceVariant)
+                    ListItem(
+                        headlineContent = { Text("Build") },
+                        supportingContent = { Text(buildNumber) },
+                        colors = ListItemDefaults.colors(containerColor = Color.Transparent)
+                    )
+                    HorizontalDivider(color = MaterialTheme.colorScheme.surfaceVariant)
                     ListItem(
                         headlineContent = { Text("Esci") },
                         supportingContent = { Text("Per accedere di nuovo servirà il tuo codice.") },
@@ -164,24 +224,11 @@ internal fun ImpostazioniContent(
                             Icon(Icons.AutoMirrored.Filled.ExitToApp, contentDescription = null)
                         },
                         colors = ListItemDefaults.colors(
+                            containerColor = Color.Transparent,
                             headlineColor = MaterialTheme.colorScheme.error,
                             leadingIconColor = MaterialTheme.colorScheme.error
                         ),
                         modifier = Modifier.clickable { showLogoutDialog = true }
-                    )
-                }
-            }
-
-            item {
-                SettingsSection(title = "Versione e build") {
-                    ListItem(
-                        headlineContent = { Text("Versione") },
-                        supportingContent = { Text(versionName) }
-                    )
-                    HorizontalDivider()
-                    ListItem(
-                        headlineContent = { Text("Build") },
-                        supportingContent = { Text(buildNumber) }
                     )
                 }
             }
@@ -229,14 +276,84 @@ internal fun ImpostazioniContent(
 
 @Composable
 private fun SettingsSection(title: String, content: @Composable ColumnScope.() -> Unit) {
-    Column(modifier = Modifier.fillMaxWidth()) {
+    Column(modifier = Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
         Text(
-            title,
-            style = MaterialTheme.typography.titleSmall,
+            title.uppercase(),
+            style = MaterialTheme.typography.labelMedium,
+            fontWeight = FontWeight.Bold,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)
+            modifier = Modifier.padding(horizontal = 4.dp).semantics { heading() }
         )
-        content()
+        Surface(
+            shape = RoundedCornerShape(20.dp),
+            color = MaterialTheme.colorScheme.surface,
+            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+        ) { Column(Modifier.fillMaxWidth()) { content() } }
+    }
+}
+
+@Composable
+private fun SettingsRow(icon: ImageVector, title: String, subtitle: String?, onClick: () -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().heightIn(min = 56.dp).clickable(role = Role.Button, onClick = onClick)
+            .padding(horizontal = 16.dp, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(14.dp)
+    ) {
+        Box(
+            Modifier.size(34.dp).clip(CircleShape).background(MaterialTheme.colorScheme.surfaceContainerLow),
+            contentAlignment = Alignment.Center
+        ) { Icon(icon, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(18.dp)) }
+        Column(Modifier.weight(1f)) {
+            Text(title, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.SemiBold)
+            subtitle?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+        }
+        Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null, tint = MaterialTheme.colorScheme.outline)
+    }
+}
+
+@Composable
+private fun ProfileCard(name: String?, code: String?, workoutUntil: String?, onCopy: (String) -> Unit) {
+    var visible by remember { mutableStateOf(false) }
+    val dark = MaterialTheme.colorScheme.background.luminance() < 0.5f
+    val container = if (dark) MaterialTheme.colorScheme.surfaceContainerHigh else Color(0xFF211A15)
+    val onContainer = if (dark) MaterialTheme.colorScheme.onSurface else Color.White
+    val muted = if (dark) MaterialTheme.colorScheme.onSurfaceVariant else Color(0xFFD8C3B3)
+    val initials = name.orEmpty().split(" ").filter { it.isNotBlank() }.take(2).joinToString("") { it.take(1).uppercase() }
+    Surface(shape = RoundedCornerShape(24.dp), color = container, contentColor = onContainer) {
+        Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                Box(Modifier.size(52.dp).clip(CircleShape).background(BrandAccent), contentAlignment = Alignment.Center) {
+                    if (initials.isNotBlank()) Text(initials, color = OnBrandAccent, fontWeight = FontWeight.Bold,
+                        style = MaterialTheme.typography.titleLarge)
+                    else Icon(Icons.Default.Person, contentDescription = null, tint = OnBrandAccent)
+                }
+                Column {
+                    Text(name?.takeIf { it.isNotBlank() } ?: "Il tuo profilo", style = MaterialTheme.typography.titleLarge,
+                        fontWeight = FontWeight.Bold)
+                    workoutUntil?.let { Text("Scheda fino al $it", style = MaterialTheme.typography.bodySmall, color = muted) }
+                }
+            }
+            if (!code.isNullOrBlank()) {
+                Row(
+                    Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(muted.copy(alpha = 0.16f))
+                        .padding(start = 12.dp, end = 4.dp, top = 6.dp, bottom = 6.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(Modifier.weight(1f)) {
+                        Text("Il tuo codice", style = MaterialTheme.typography.bodySmall, color = muted)
+                        Text(if (visible) code else "••••••", style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.Bold, letterSpacing = 3.sp)
+                    }
+                    TextButton(onClick = { visible = !visible }) { Text(if (visible) "Nascondi" else "Mostra", color = onContainer) }
+                    FilledTonalButton(onClick = { onCopy(code) }) {
+                        Icon(CopyIcon, contentDescription = null, modifier = Modifier.size(16.dp))
+                        Spacer(Modifier.width(6.dp))
+                        Text("Copia")
+                    }
+                }
+            }
+        }
     }
 }
 

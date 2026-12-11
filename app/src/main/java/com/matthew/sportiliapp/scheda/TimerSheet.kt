@@ -2,6 +2,20 @@ package com.matthew.sportiliapp.scheda
 
 import android.content.res.Configuration
 import android.os.Build
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.sp
+import com.matthew.sportiliapp.ui.theme.BrandAccent
+import com.matthew.sportiliapp.ui.theme.PauseIcon
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -79,41 +93,53 @@ fun TimerSheet(riposo: String, exerciseName: String? = null) {
             .navigationBarsPadding()
             .padding(horizontal = 20.dp, vertical = 16.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(12.dp)
+        verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
         if (!com.matthew.sportiliapp.nativefeatures.RestTimer.allowed(context)) Text("Notifiche disattivate. Abilitale nelle impostazioni per ricevere l’avviso.")
         if (Build.VERSION.SDK_INT >= 31 && !context.getSystemService(android.app.AlarmManager::class.java).canScheduleExactAlarms()) {
             Text("L’avviso può arrivare in ritardo. Per maggiore precisione abilita Sveglie e promemoria.")
             TextButton(onClick = { context.startActivity(android.content.Intent(android.provider.Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM, android.net.Uri.parse("package:${context.packageName}"))) }) { Text("Imposta avviso preciso") }
         }
-        Text("Timer di recupero", style = MaterialTheme.typography.headlineSmall)
-        if (initialDuration > 0) {
-            Text(
-                text = "Recupero impostato: ${formatTime(initialDuration)}",
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
+        Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Text("Recupero", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
+            exerciseName?.takeIf { it.isNotBlank() }?.let {
+                Text(it, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+        }
+        val adjust: (Int) -> Unit = { delta ->
+            val next = (timeRemaining + delta).coerceIn(5, 600)
+            if (timerIsActive) {
+                totalTime = maxOf(totalTime, next)
+                com.matthew.sportiliapp.nativefeatures.RestTimer.start(context, next, totalTime, exerciseName)
+            } else {
+                if (timeRemaining == totalTime) totalTime = next else totalTime = maxOf(totalTime, next)
+            }
+            timeRemaining = next
         }
         if (totalTime > 0) {
-            val progress = ((totalTime - timeRemaining).coerceAtLeast(0)).toFloat() / totalTime.toFloat()
-            BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
-                val gaugeSize = minOf(maxWidth, 220.dp)
-                Box(
-                    contentAlignment = Alignment.Center,
-                    modifier = Modifier
-                        .size(gaugeSize)
-                        .align(Alignment.Center)
-                        .semantics(mergeDescendants = true) {
-                            contentDescription = "Tempo rimanente ${formatTime(timeRemaining)}"
-                            progressBarRangeInfo = ProgressBarRangeInfo(progress, 0f..1f)
-                        }
-                ) {
-                    CircularProgressIndicator(
-                        progress = { progress },
-                        strokeWidth = 10.dp,
-                        modifier = Modifier.size(gaugeSize)
-                    )
-                    Text(formatTime(timeRemaining), style = MaterialTheme.typography.headlineLarge)
+            val fraction = (timeRemaining.toFloat() / totalTime.toFloat()).coerceIn(0f, 1f)
+            val track = MaterialTheme.colorScheme.surfaceVariant
+            Box(
+                contentAlignment = Alignment.Center,
+                modifier = Modifier
+                    .size(240.dp)
+                    .semantics(mergeDescendants = true) {
+                        contentDescription = "Tempo rimanente ${formatTime(timeRemaining)} su ${formatTime(totalTime)}"
+                        progressBarRangeInfo = ProgressBarRangeInfo(1f - fraction, 0f..1f)
+                    }
+            ) {
+                Canvas(Modifier.fillMaxSize()) {
+                    val stroke = 14.dp.toPx()
+                    val inset = stroke / 2
+                    val arcSize = Size(size.width - stroke, size.height - stroke)
+                    drawArc(track, 0f, 360f, false, Offset(inset, inset), arcSize, style = Stroke(stroke))
+                    drawArc(BrandAccent, -90f, 360f * fraction, false, Offset(inset, inset), arcSize,
+                        style = Stroke(stroke, cap = StrokeCap.Round))
+                }
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    Text(formatTime(timeRemaining), fontSize = 56.sp, fontWeight = FontWeight.Bold)
+                    Text("di ${formatTime(totalTime)}", style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }
 
@@ -126,20 +152,15 @@ fun TimerSheet(riposo: String, exerciseName: String? = null) {
                 style = MaterialTheme.typography.labelMedium
             )
 
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(20.dp)) {
+                OutlinedButton(onClick = { adjust(-15) }, modifier = Modifier.heightIn(min = 48.dp)) { Text("−15″", fontWeight = FontWeight.Bold) }
                 if (timerIsActive) {
-                    Button(
+                    FilledIconButton(
                         onClick = { com.matthew.sportiliapp.nativefeatures.RestTimer.clear(context); timerIsActive = false; timerPaused = true },
-                        modifier = Modifier.weight(1f)
-                    ) {
-                        Text("Pausa")
-                    }
+                        modifier = Modifier.size(72.dp)
+                    ) { Icon(PauseIcon, contentDescription = "Pausa", modifier = Modifier.size(30.dp)) }
                 } else {
-                    val startLabel = if (timerPaused) "Riprendi" else "Avvia"
-                    Button(
+                    FilledIconButton(
                         onClick = {
                             if (timeRemaining <= 0) timeRemaining = totalTime
                             timerAnnouncement = ""
@@ -148,52 +169,49 @@ fun TimerSheet(riposo: String, exerciseName: String? = null) {
                             timerIsActive = true
                             timerPaused = false
                         },
-                        modifier = Modifier.weight(1f)
-                    ) {
-                        Text(startLabel)
-                    }
+                        modifier = Modifier.size(72.dp)
+                    ) { Icon(Icons.Filled.PlayArrow, contentDescription = if (timerPaused) "Riprendi" else "Avvia", modifier = Modifier.size(34.dp)) }
                 }
-
-                OutlinedButton(
-                    onClick = {
-                        com.matthew.sportiliapp.nativefeatures.RestTimer.clear(context)
-                        timeRemaining = totalTime
-                        timerAnnouncement = ""
-                        timerIsActive = false
-                        timerPaused = false
-                    },
-                    enabled = timerIsActive || timerPaused || timeRemaining != totalTime,
-                    modifier = Modifier.weight(1f)
-                ) {
-                    Text("Reimposta")
-                }
+                OutlinedButton(onClick = { adjust(15) }, modifier = Modifier.heightIn(min = 48.dp)) { Text("+15″", fontWeight = FontWeight.Bold) }
             }
-
-            Text(
-                text = "Il recupero continua anche chiudendo questa schermata.",
-                style = MaterialTheme.typography.labelMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
+            TextButton(
+                onClick = {
+                    com.matthew.sportiliapp.nativefeatures.RestTimer.clear(context)
+                    timeRemaining = totalTime
+                    timerAnnouncement = ""
+                    timerIsActive = false
+                    timerPaused = false
+                },
+                enabled = timerIsActive || timerPaused || timeRemaining != totalTime
+            ) { Text("Reimposta") }
         } else {
             Text(
                 text = "Scegli la durata del recupero.",
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
-            Column(
-                modifier = Modifier.fillMaxWidth(),
-                verticalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                OutlinedButton(onClick = { setDuration(60) }, modifier = Modifier.fillMaxWidth()) {
-                    Text("60 sec")
-                }
-                OutlinedButton(onClick = { setDuration(90) }, modifier = Modifier.fillMaxWidth()) {
-                    Text("90 sec")
-                }
-                OutlinedButton(onClick = { setDuration(120) }, modifier = Modifier.fillMaxWidth()) {
-                    Text("120 sec")
-                }
+        }
+        Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text("Durata", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                (listOf(60, 90, 120, 180) + listOfNotNull(initialDuration.takeIf { it > 0 && it !in listOf(60, 90, 120, 180) }))
+                    .sorted().forEach { seconds ->
+                        FilterChip(
+                            selected = totalTime == seconds,
+                            onClick = { com.matthew.sportiliapp.nativefeatures.RestTimer.clear(context); setDuration(seconds) },
+                            label = { Text(formatTime(seconds)) },
+                            modifier = Modifier.weight(1f)
+                        )
+                    }
             }
+        }
+        Surface(shape = RoundedCornerShape(16.dp), color = MaterialTheme.colorScheme.surfaceVariant) {
+            Text(
+                text = "Il recupero continua anche se chiudi l’app: ti avvisa una notifica.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.fillMaxWidth().padding(14.dp)
+            )
         }
         Spacer(modifier = Modifier.height(8.dp))
     }

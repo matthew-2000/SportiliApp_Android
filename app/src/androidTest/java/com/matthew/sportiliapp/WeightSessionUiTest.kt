@@ -54,12 +54,12 @@ class WeightSessionUiTest {
         screenshot("weight-series-editor")
         compose.onNodeWithContentDescription("Peso (kg) serie 1").assertTextContains("30.0")
         compose.onNodeWithContentDescription("Peso (kg) serie 4").performScrollTo().assertTextContains("45.0")
-        compose.onNodeWithText("Salva allenamento").performClick()
-        compose.onNodeWithText("Salva allenamento").assertIsNotEnabled()
+        compose.onNodeWithText("Salva pesi").performClick()
+        compose.onNodeWithText("Salva pesi").assertIsNotEnabled()
         compose.onNodeWithText("Annulla").assertIsNotEnabled()
         compose.runOnIdle { assertEquals(1, writes.size); failure!!("Errore locale: riprova") }
         compose.onNodeWithText("Errore locale: riprova").assertExists()
-        compose.onNodeWithText("Salva allenamento").performClick()
+        compose.onNodeWithText("Salva pesi").performClick()
         compose.runOnIdle {
             assertEquals(2, writes.size)
             assertEquals(writes[0], writes[1])
@@ -71,11 +71,11 @@ class WeightSessionUiTest {
 
     @Test fun invalidInputAndDiscardDoNotWrite() {
         editor()
-        compose.onNodeWithText("Salva allenamento").performClick()
+        compose.onNodeWithText("Salva pesi").performClick()
         compose.onNodeWithText("Controlla ripetizioni e pesi di tutte le serie.").assertExists()
         reuse()
         compose.onNodeWithContentDescription("Peso (kg) serie 1").performScrollTo().performTextReplacement("NaN")
-        compose.onNodeWithText("Salva allenamento").performClick()
+        compose.onNodeWithText("Salva pesi").performClick()
         assertTrue(writes.isEmpty())
         compose.onNodeWithText("Annulla").performClick()
         compose.onNodeWithText("Scartare i pesi inseriti?").assertExists()
@@ -89,7 +89,7 @@ class WeightSessionUiTest {
     @Test fun editingKeepsSessionIdAndOriginalTimestamp() {
         editor(session = previous)
         compose.onNodeWithContentDescription("Peso (kg) serie 1").performScrollTo().performTextReplacement("32,5")
-        compose.onNodeWithText("Salva allenamento").performClick()
+        compose.onNodeWithText("Salva pesi").performClick()
         compose.runOnIdle {
             assertEquals(previous.id, writes.single().id)
             assertEquals(previous.timestamp, writes.single().timestamp)
@@ -101,7 +101,7 @@ class WeightSessionUiTest {
     @Test fun noAutomaticReuseWhenRepetitionsDiffer() {
         editor(sessions = listOf(previous.copy(sets = listOf(WorkoutWeightSet(10, 80.0)))))
         compose.onNodeWithText("Usa gli ultimi pesi").assertDoesNotExist()
-        compose.onNodeWithText("Salva allenamento").performClick()
+        compose.onNodeWithText("Salva pesi").performClick()
         assertTrue(writes.isEmpty())
     }
 
@@ -116,12 +116,12 @@ class WeightSessionUiTest {
         }
         compose.onNodeWithText("Dettagli serie").performClick()
         screenshot("weight-series-history")
-        compose.onNodeWithText("Elimina allenamento").performClick()
+        compose.onNodeWithText("Elimina pesi").performClick()
         assertEquals(0, calls)
         compose.onNodeWithText("Annulla").performClick()
         assertEquals(0, calls)
-        compose.onNodeWithText("Elimina allenamento").performClick()
-        compose.onAllNodesWithText("Elimina allenamento")[1].performClick()
+        compose.onNodeWithText("Elimina pesi").performClick()
+        compose.onAllNodesWithText("Elimina pesi")[1].performClick()
         compose.onNodeWithText("Eliminazione non riuscita").assertExists()
         assertEquals(1, calls)
     }

@@ -44,7 +44,7 @@ class S02UxTest {
         compose.onNodeWithText("Giorno A · Spinta").assertExists()
         tab("Scheda").assertIsSelected()
         compose.onNodeWithText("Indietro").performClick()
-        compose.onNodeWithText("La tua scheda").assertExists()
+        compose.onNodeWithText("Prossimo allenamento").assertExists()
         tab("Impostazioni").performClick().assertIsSelected()
     }
 

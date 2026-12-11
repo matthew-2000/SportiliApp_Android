@@ -20,6 +20,10 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.ui.graphics.luminance
+import com.matthew.sportiliapp.ui.theme.OnBrandAccent
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
@@ -116,8 +120,7 @@ private fun statusPill(status: WorkoutStatus): StatusPill {
     }
 }
 
-/** Replaces the separate summary and status cards: progress, state and the main action together. */
-@OptIn(ExperimentalLayoutApi::class)
+/** Dark hero card: next workout, week of the program and the main action. */
 @Composable
 internal fun WorkoutProgressCard(
     scheda: Scheda,
@@ -129,79 +132,70 @@ internal fun WorkoutProgressCard(
     onRequestNewWorkout: () -> Unit
 ) {
     val progress = workoutProgress(scheda)
-    val pill = statusPill(status)
     val isRunning = status == WorkoutStatus.Active || status == WorkoutStatus.Expiring
+    val dark = MaterialTheme.colorScheme.background.luminance() < 0.5f
+    val container = if (dark) MaterialTheme.colorScheme.surfaceContainerHigh else Color(0xFF211A15)
+    val onContainer = if (dark) MaterialTheme.colorScheme.onSurface else Color.White
+    val muted = if (dark) MaterialTheme.colorScheme.onSurfaceVariant else Color(0xFFD8C3B3)
+    val label = if (dark) MaterialTheme.colorScheme.primary else Color(0xFFF2C79A)
     Surface(
         modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(22.dp),
-        color = MaterialTheme.colorScheme.surface,
-        tonalElevation = 1.dp,
-        shadowElevation = 1.dp
+        shape = RoundedCornerShape(24.dp),
+        color = container,
+        contentColor = onContainer
     ) {
         Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-            FlowRow(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                Column(
-                    modifier = Modifier.semantics(mergeDescendants = true) { heading() },
-                    verticalArrangement = Arrangement.spacedBy(2.dp)
-                ) {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    when {
+                        isRunning && nextDay != null -> "Prossimo allenamento"
+                        status == WorkoutStatus.Requested -> "Nuova scheda richiesta"
+                        status == WorkoutStatus.Expired -> "Scheda terminata"
+                        else -> "La tua scheda"
+                    },
+                    style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold, color = label,
+                    modifier = Modifier.weight(1f).semantics { heading() }
+                )
+                if (progress != null && isRunning) {
                     Text(
-                        "La tua scheda",
+                        (if (status == WorkoutStatus.Expiring) "In scadenza · " else "") +
+                            "Settimana ${progress.currentWeek} di ${progress.totalWeeks}",
+                        modifier = Modifier.clip(RoundedCornerShape(50))
+                            .background(if (status == WorkoutStatus.Expiring) MaterialTheme.sportiliStatusColors.warningContainer else muted.copy(alpha = 0.18f))
+                            .padding(horizontal = 10.dp, vertical = 4.dp),
                         style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                    Text(
-                        text = when {
-                            isRunning && progress != null -> "Settimana ${progress.currentWeek} di ${progress.totalWeeks}"
-                            status == WorkoutStatus.Expired -> "Scheda terminata"
-                            status == WorkoutStatus.Requested -> "Nuova scheda richiesta"
-                            else -> "Scheda attiva"
-                        },
-                        style = MaterialTheme.typography.headlineSmall
+                        color = if (status == WorkoutStatus.Expiring) MaterialTheme.sportiliStatusColors.onWarningContainer else onContainer
                     )
                 }
-                Text(
-                    pill.label,
-                    modifier = Modifier
-                        .padding(top = 4.dp)
-                        .clip(RoundedCornerShape(50))
-                        .background(pill.container)
-                        .padding(horizontal = 10.dp, vertical = 5.dp),
-                    color = pill.content,
-                    style = MaterialTheme.typography.labelMedium
-                )
+            }
+
+            if (isRunning && nextDay != null) {
+                val day = nextDay.second
+                val count = day.gruppiMuscolari.values.sumOf { it.esercizi.size }
+                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Text(day.name, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
+                    Text(
+                        listOf(getGruppiString(day), if (count == 1) "1 esercizio" else "$count esercizi")
+                            .filter { it.isNotBlank() }.joinToString(" · "),
+                        style = MaterialTheme.typography.bodyMedium, color = muted, maxLines = 2, overflow = TextOverflow.Ellipsis
+                    )
+                }
             }
 
             if (progress != null) {
-                WeekSegments(progress, finished = status == WorkoutStatus.Expired || status == WorkoutStatus.Requested)
-                FlowRow(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalArrangement = Arrangement.spacedBy(4.dp)
-                ) {
-                    Text(
-                        formatDateRange(progress.start, progress.end),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                    if (isRunning) {
-                        Text(
-                            scheda.tempoRimanente(),
-                            style = MaterialTheme.typography.bodySmall,
-                            fontWeight = FontWeight.SemiBold
-                        )
-                    }
-                }
+                WeekSegments(progress, finished = status == WorkoutStatus.Expired || status == WorkoutStatus.Requested,
+                    track = muted.copy(alpha = 0.28f))
+                Text(
+                    formatDateRange(progress.start, progress.end) + if (isRunning) " · ${scheda.tempoRimanente()}" else "",
+                    style = MaterialTheme.typography.bodySmall, color = muted
+                )
             }
 
             if (status == WorkoutStatus.Expired) {
-                Text("Chiedi al trainer una nuova scheda.", style = MaterialTheme.typography.bodySmall)
+                Text("Chiedi al trainer una nuova scheda.", style = MaterialTheme.typography.bodyMedium, color = muted)
             }
             if (status == WorkoutStatus.Requested) {
-                Text(SchedaChangeRequestSchedule.sentMessage, style = MaterialTheme.typography.bodySmall)
+                Text(SchedaChangeRequestSchedule.sentMessage, style = MaterialTheme.typography.bodyMedium, color = muted)
             }
 
             if (isRunning && nextDay != null) {
@@ -211,17 +205,14 @@ internal fun WorkoutProgressCard(
                 Button(
                     onClick = onRequestNewWorkout,
                     enabled = !isRequesting,
-                    modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)
+                    modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp),
+                    colors = ButtonDefaults.buttonColors(containerColor = BrandAccent, contentColor = OnBrandAccent)
                 ) {
                     if (isRequesting) {
-                        CircularProgressIndicator(
-                            modifier = Modifier.size(18.dp),
-                            strokeWidth = 2.dp,
-                            color = MaterialTheme.colorScheme.onPrimary
-                        )
+                        CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp, color = OnBrandAccent)
                         Spacer(Modifier.width(8.dp))
                     }
-                    Text(if (isRequesting) "Invio in corso…" else "Richiedi nuova scheda")
+                    Text(if (isRequesting) "Invio in corso…" else "Richiedi nuova scheda", fontWeight = FontWeight.Bold)
                 }
             }
             if (!requestError.isNullOrBlank()) {
@@ -229,7 +220,7 @@ internal fun WorkoutProgressCard(
                     requestError,
                     style = MaterialTheme.typography.bodySmall,
                     fontWeight = FontWeight.SemiBold,
-                    color = MaterialTheme.colorScheme.error
+                    color = if (dark) MaterialTheme.colorScheme.error else Color(0xFFFFB4AB)
                 )
             }
         }
@@ -237,8 +228,7 @@ internal fun WorkoutProgressCard(
 }
 
 @Composable
-private fun WeekSegments(progress: WorkoutProgress, finished: Boolean) {
-    val track = MaterialTheme.colorScheme.surfaceVariant
+private fun WeekSegments(progress: WorkoutProgress, finished: Boolean, track: Color = MaterialTheme.colorScheme.surfaceVariant) {
     val description = "Settimana ${progress.currentWeek} di ${progress.totalWeeks}"
     if (progress.totalWeeks > 12) {
         LinearProgressIndicator(
@@ -282,25 +272,23 @@ private fun NextWorkoutButton(dayName: String, onOpen: () -> Unit) {
     Surface(
         onClick = onOpen,
         // One spoken label; also keeps the day name unique for text lookups in the day list below.
-        modifier = Modifier.fillMaxWidth().clearAndSetSemantics {
+        modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp).clearAndSetSemantics {
             contentDescription = "Prossimo allenamento: $dayName"
             role = Role.Button
             onClick { onOpen(); true }
         },
-        shape = RoundedCornerShape(16.dp),
-        color = MaterialTheme.colorScheme.primary,
-        contentColor = MaterialTheme.colorScheme.onPrimary
+        shape = RoundedCornerShape(26.dp),
+        color = BrandAccent,
+        contentColor = OnBrandAccent
     ) {
         Row(
-            modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
+            modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(12.dp)
+            horizontalArrangement = Arrangement.Center
         ) {
-            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                Text("Prossimo allenamento", style = MaterialTheme.typography.labelSmall)
-                Text(dayName, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
-            }
-            Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null)
+            Icon(Icons.Filled.PlayArrow, contentDescription = null)
+            Spacer(Modifier.width(8.dp))
+            Text("Inizia allenamento", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
         }
     }
 }
@@ -337,7 +325,7 @@ internal fun DayCard(position: Int, giorno: Giorno, isLastOpened: Boolean, onCli
                 Modifier
                     .size(44.dp)
                     .clip(RoundedCornerShape(14.dp))
-                    .background(MaterialTheme.colorScheme.surfaceVariant),
+                    .background(if (isLastOpened) MaterialTheme.sportiliStatusColors.warningContainer else MaterialTheme.colorScheme.surfaceContainerLow),
                 contentAlignment = Alignment.Center
             ) {
                 Text(

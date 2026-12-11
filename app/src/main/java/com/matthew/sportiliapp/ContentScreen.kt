@@ -29,6 +29,8 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.runtime.livedata.observeAsState
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.style.TextAlign
 import androidx.navigation.NavController
@@ -79,6 +81,7 @@ fun ContentScreen(navController: NavHostController) {
     val unreadAlerts = (alertsState as? AlertsFeedUiState.Success)
         ?.let { unreadAlertCount(it.alerts, seenAlertIds) } ?: 0
 
+    Box(Modifier.fillMaxSize()) {
     ContentNavigation(
         workoutViewModel,
         overview = { SchedaScreen(navController = it, viewModel = workoutViewModel) },
@@ -88,10 +91,25 @@ fun ContentScreen(navController: NavHostController) {
                 onAlertsShown = { seenAlertIds = AlertsSeenStore.markSeen(context, it) }
             )
         },
-        settings = { ImpostazioniScreen(navController) },
+        settings = {
+            val name by workoutViewModel.name.observeAsState()
+            val workout by workoutViewModel.scheda.observeAsState()
+            var reporting by remember { mutableStateOf(false) }
+            ImpostazioniScreen(
+                navController,
+                userName = name,
+                userCode = workoutViewModel.getCurrentUserCode(),
+                workoutUntil = workout?.let { com.matthew.sportiliapp.scheda.workoutProgress(it) }?.end
+                    ?.let { java.text.SimpleDateFormat("d MMM", java.util.Locale.ITALIAN).format(it) },
+                onReportProblem = { reporting = true }
+            )
+            if (reporting) com.matthew.sportiliapp.scheda.ReportProblemFlow(workoutViewModel) { reporting = false }
+        },
         unreadAlerts = unreadAlerts
     )
-    UpdateNoticeHost()
+    // Floats above the navigation bar; never blocks the app.
+    UpdateNoticeHost(Modifier.align(Alignment.BottomCenter).padding(start = 12.dp, end = 12.dp, bottom = 96.dp))
+    }
 }
 
 /** The production shell and routes; local QA supplies content and in-memory writes. */

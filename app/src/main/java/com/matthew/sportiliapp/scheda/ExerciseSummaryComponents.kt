@@ -23,7 +23,7 @@ import kotlin.math.abs
 
 /** Sets and rest side by side, large enough to read from the bench. */
 @Composable
-internal fun PrescriptionTiles(serie: String, riposo: String?) {
+internal fun PrescriptionTiles(serie: String, riposo: String?, best: Double? = null) {
     val rest = riposo?.takeIf { it.isNotBlank() }
     Row(
         modifier = Modifier.fillMaxWidth().height(IntrinsicSize.Min),
@@ -40,6 +40,15 @@ internal fun PrescriptionTiles(serie: String, riposo: String?) {
             PrescriptionTile(
                 label = "Recupero",
                 value = rest,
+                container = MaterialTheme.colorScheme.surfaceVariant,
+                content = MaterialTheme.colorScheme.onSurface,
+                modifier = Modifier.weight(1f)
+            )
+        }
+        if (best != null) {
+            PrescriptionTile(
+                label = "Record",
+                value = "${formatWeight(best)} kg",
                 container = MaterialTheme.colorScheme.surfaceVariant,
                 content = MaterialTheme.colorScheme.onSurface,
                 modifier = Modifier.weight(1f)

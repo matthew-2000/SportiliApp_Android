@@ -54,16 +54,12 @@ fun SchedaScreen(navController: NavHostController, viewModel: SchedaViewModel) {
     var showReportDialog by remember { mutableStateOf(false) }
     var showOverflow by remember { mutableStateOf(false) }
     var isCodeVisible by rememberSaveable { mutableStateOf(false) }
-    var reportMessage by remember { mutableStateOf("") }
-    var isSubmittingReport by remember { mutableStateOf(false) }
-    var reportError by remember { mutableStateOf<String?>(null) }
     var isRequesting by remember { mutableStateOf(false) }
     var requestError by remember { mutableStateOf<String?>(null) }
     var showOutsideWindowConfirmation by remember { mutableStateOf(false) }
     // Read again each time the overview is composed: returning from a day re-enters composition.
     var lastOpenedDayId by remember { mutableStateOf(WorkoutSurface.lastDayId(context)) }
     val coroutineScope = rememberCoroutineScope()
-    val submitReportUseCase = remember { ManualInjection.submitWorkoutIssueReportUseCase }
 
     fun sendWorkoutChangeRequest() {
         // Recheck after confirmation: the card may have refreshed in the meantime.
@@ -83,7 +79,7 @@ fun SchedaScreen(navController: NavHostController, viewModel: SchedaViewModel) {
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text("Scheda") },
+                title = { },
                 actions = {
                     IconButton(onClick = viewModel::refresh, enabled = !isLoading) {
                         Icon(Icons.Filled.Refresh, contentDescription = "Aggiorna scheda")
@@ -101,7 +97,6 @@ fun SchedaScreen(navController: NavHostController, viewModel: SchedaViewModel) {
                                 leadingIcon = { Icon(Icons.Filled.Warning, contentDescription = null) },
                                 onClick = {
                                     showOverflow = false
-                                    reportError = null
                                     showReportDialog = true
                                 }
                             )
@@ -160,54 +155,55 @@ fun SchedaScreen(navController: NavHostController, viewModel: SchedaViewModel) {
     }
 
     if (showReportDialog) {
-        ReportProblemDialog(
-            message = reportMessage,
-            onMessageChange = {
-                reportMessage = it
-                if (!reportError.isNullOrEmpty()) reportError = null
-            },
-            isSubmitting = isSubmittingReport,
-            errorMessage = reportError,
-            onDismiss = {
-                if (!isSubmittingReport) {
-                    showReportDialog = false
-                    reportMessage = ""
-                    reportError = null
-                }
-            },
-            onSubmit = {
-                val trimmed = reportMessage.trim()
-                if (trimmed.isEmpty()) {
-                    reportError = "Inserisci una descrizione del problema"
-                    return@ReportProblemDialog
-                }
-                val code = viewModel.getCurrentUserCode()
-                if (code.isNullOrBlank()) {
-                    reportError = "Codice utente non disponibile. Effettua di nuovo l'accesso."
-                    return@ReportProblemDialog
-                }
-                isSubmittingReport = true
-                coroutineScope.launch {
-                    val result = submitReportUseCase(
-                        WorkoutIssueReport(
-                            userCode = code,
-                            userName = nomeUtente.orEmpty(),
-                            message = trimmed
-                        )
-                    )
-                    isSubmittingReport = false
-                    if (result.isSuccess) {
-                        Toast.makeText(context, "Segnalazione inviata", Toast.LENGTH_SHORT).show()
-                        showReportDialog = false
-                        reportMessage = ""
-                        reportError = null
-                    } else {
-                        reportError = "Invio non riuscito. Controlla la connessione e riprova."
-                    }
+        ReportProblemFlow(viewModel) { showReportDialog = false }
+    }
+}
+
+/** Report sheet with its own state; used from the home menu and from Impostazioni. */
+@Composable
+internal fun ReportProblemFlow(viewModel: SchedaViewModel, onClose: () -> Unit) {
+    val context = LocalContext.current
+    val nomeUtente by viewModel.name.observeAsState()
+    var reportMessage by remember { mutableStateOf("") }
+    var isSubmittingReport by remember { mutableStateOf(false) }
+    var reportError by remember { mutableStateOf<String?>(null) }
+    val coroutineScope = rememberCoroutineScope()
+    val submitReportUseCase = remember { ManualInjection.submitWorkoutIssueReportUseCase }
+    ReportProblemDialog(
+        message = reportMessage,
+        onMessageChange = {
+            reportMessage = it
+            if (!reportError.isNullOrEmpty()) reportError = null
+        },
+        isSubmitting = isSubmittingReport,
+        errorMessage = reportError,
+        onDismiss = { if (!isSubmittingReport) onClose() },
+        onSubmit = {
+            val trimmed = reportMessage.trim()
+            if (trimmed.isEmpty()) {
+                reportError = "Inserisci una descrizione del problema"
+                return@ReportProblemDialog
+            }
+            val code = viewModel.getCurrentUserCode()
+            if (code.isNullOrBlank()) {
+                reportError = "Codice utente non disponibile. Effettua di nuovo l'accesso."
+                return@ReportProblemDialog
+            }
+            isSubmittingReport = true
+            coroutineScope.launch {
+                val result = submitReportUseCase(
+                    WorkoutIssueReport(userCode = code, userName = nomeUtente.orEmpty(), message = trimmed)
+                )
+                isSubmittingReport = false
+                if (result.isSuccess) {
+                    Toast.makeText(context, "Segnalazione inviata", Toast.LENGTH_SHORT).show()
+                    onClose()
+                } else {
+                    reportError = "Invio non riuscito. Controlla la connessione e riprova."
                 }
             }
-        )
-    }
+        }
+    )
 }
 
 @Composable
@@ -291,11 +287,18 @@ private fun WorkoutOverview(
         contentPadding = PaddingValues(start = 16.dp, top = 4.dp, end = 16.dp, bottom = 16.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
-        if (!userName.isNullOrBlank()) {
-            item {
+        item {
+            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 Text(
-                    text = "Ciao, $userName",
-                    style = MaterialTheme.typography.titleLarge,
+                    text = java.text.SimpleDateFormat("EEEE d MMMM", java.util.Locale.ITALIAN).format(java.util.Date())
+                        .replaceFirstChar { it.titlecase(java.util.Locale.ITALIAN) },
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                Text(
+                    text = if (userName.isNullOrBlank()) "La tua scheda" else "Ciao, $userName",
+                    style = MaterialTheme.typography.headlineMedium,
+                    fontWeight = FontWeight.Bold,
                     modifier = Modifier.semantics { heading() }
                 )
             }
@@ -323,7 +326,7 @@ private fun WorkoutOverview(
                 verticalAlignment = Alignment.Bottom
             ) {
                 Text(
-                    text = "Allenamenti",
+                    text = "I tuoi giorni",
                     style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.Bold,
                     modifier = Modifier.semantics { heading() }
@@ -337,9 +340,6 @@ private fun WorkoutOverview(
         }
         itemsIndexed(days, key = { _, entry -> entry.key }) { index, (key, day) ->
             DayCard(position = index + 1, giorno = day, isLastOpened = key == lastOpenedDayId) { onOpenDay(key) }
-        }
-        item {
-            UserCodeCard(userCode, isCodeVisible, onToggleCodeVisibility)
         }
     }
 }
