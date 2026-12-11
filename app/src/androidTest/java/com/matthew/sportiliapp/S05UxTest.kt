@@ -19,7 +19,8 @@ class S05UxTest {
         compose.activityRule.scenario.recreate(); compose.waitForIdle()
     }
     private fun scrollTo(text: String) { compose.onNode(hasScrollToNodeAction()).performScrollToNode(hasText(text)) }
-    private fun weight() { scrollTo("Registra peso"); compose.onNodeWithText("Registra peso").performClick() }
+    private fun weight() { compose.onNodeWithText("Registra peso").performClick() }
+    private fun openProgress() { scrollTo("Tutti i pesi e lo storico"); compose.onNodeWithText("Tutti i pesi e lo storico").performClick(); compose.waitForIdle() }
     private fun inputWeight(value: String) { compose.onNode(hasSetTextAction().and(hasText("Peso (kg)"))).performTextReplacement(value) }
     private fun notes() {
         compose.onNode(hasScrollToNodeAction()).performScrollToNode(hasContentDescription("Note personali. Apri editor"))
@@ -37,7 +38,7 @@ class S05UxTest {
         compose.onNodeWithText("47,5").assertExists()
         outcome("success"); compose.onNodeWithText("Salva").performClick()
         compose.waitForIdle()
-        scrollTo("Registra peso"); compose.onAllNodesWithText("47.5 kg")[0].assertExists()
+        compose.onAllNodesWithText("47.5 kg")[0].assertExists()
         weight(); inputWeight("50.25"); compose.onNodeWithText("Salva").performClick()
         compose.runOnUiThread { assertEquals(50.25, compose.activity.fixtureModel.userExerciseData.value!!["plank"]!!.weightLogs!!["new-log"]!!.weight!!, 0.0) }
     }
@@ -54,7 +55,8 @@ class S05UxTest {
         compose.onNodeWithText("Salvataggio peso…").assertDoesNotExist()
     }
     @Test fun editExistingWeightKeepsItsId() {
-        configure(1); scrollTo("Modifica"); compose.onNodeWithText("Modifica").performClick()
+        configure(1); openProgress(); compose.onAllNodesWithText("Peso singolo")[0].performScrollTo().performClick()
+        compose.onNodeWithText("Modifica").performClick()
         compose.onNodeWithText("Modifica peso").assertExists(); inputWeight("22,5")
         compose.onNodeWithText("Data della registrazione").assertExists()
         compose.onNodeWithText("Salva").performClick()
@@ -125,23 +127,26 @@ class S05UxTest {
             assertNull(data.noteUtente); assertEquals(12, data.weightLogs!!.size)
         }
     }
-    @Test fun historyZeroOneTenAndMoreHasSampleAxisAndAccessibleDatedValues() {
+    @Test fun progressScreenShowsChartSummaryAndEveryRegistration() {
         configure(0); scrollTo("Nessun peso registrato"); compose.onNodeWithText("Nessun peso registrato").assertExists()
+        compose.onNodeWithText("Tutti i pesi e lo storico").assertDoesNotExist()
         for (count in listOf(1, 10, 12)) {
-            configure(count); scrollTo("Ultime 10 registrazioni")
-            scrollTo("Valori e date dei campioni"); compose.onNodeWithText("Valori e date dei campioni").performClick()
-            val expected = if (count > 10) "Campione 1: 25 kg" else "Campione 1: 20 kg"
-            scrollTo(expected); compose.onNodeWithText(expected).assertExists()
-            val last = "Campione ${minOf(count, 10)}: ${if (count == 1) "20" else if (count == 10) "42.5" else "47.5"} kg"
-            scrollTo(last); compose.onNodeWithText(last).assertExists()
+            configure(count); openProgress()
+            compose.onNodeWithText("Storico").assertExists()
+            assertEquals(count, compose.onAllNodesWithText("Peso singolo").fetchSemanticsNodes().size)
+            val record = if (count == 1) "20" else if (count == 10) "42.5" else "47.5"
+            compose.onAllNodesWithText("$record kg", substring = true)[0].assertExists()
+            androidx.test.platform.app.InstrumentationRegistry.getInstrumentation().sendKeyDownUpSync(android.view.KeyEvent.KEYCODE_BACK)
+            compose.waitForIdle()
+            compose.onNodeWithText("Registra peso").assertExists()
         }
     }
     @Test fun timerKeepsConfiguredDurationAndMissingRestPresets() {
-        compose.onNodeWithText("Apri timer di recupero").performClick()
-        compose.onNodeWithText("Recupero impostato: 01:30").assertExists()
-        configure(noRest = true); compose.onNodeWithText("Apri timer di recupero").performClick()
-        compose.onNodeWithText("Recupero non configurato per questo esercizio.").assertExists()
-        compose.onNodeWithText("60 sec").performClick(); compose.onNodeWithText("01:00").assertExists()
+        compose.onNodeWithContentDescription("Apri timer di recupero").performClick()
+        compose.onNodeWithText("di 01:30").assertExists()
+        configure(noRest = true); compose.onNodeWithContentDescription("Apri timer di recupero").performClick()
+        compose.onNodeWithText("Scegli la durata del recupero.").assertExists()
+        compose.onNodeWithText("01:00").performClick(); compose.onNodeWithText("di 01:00").assertExists()
     }
     @Test fun thirdPartWeightAndNoteUseLegacyKeyAndPreserveOtherParts() {
         configure(exercise = "triple"); scrollTo("Élite"); compose.onNodeWithText("Élite").performClick()

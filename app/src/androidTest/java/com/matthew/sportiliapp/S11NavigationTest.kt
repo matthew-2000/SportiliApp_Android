@@ -26,6 +26,10 @@ class S11NavigationTest {
         if (compose.onAllNodesWithText(text).fetchSemanticsNodes().isEmpty()) scrollTo(text)
         compose.onNodeWithText(text).performScrollTo().performClick()
     }
+    /** The day name is also the title of the "next workout" card: open it from the list (last match). */
+    private fun openDay(name: String = "Giorno A · Spinta") {
+        compose.onAllNodesWithText(name).onLast().performScrollTo().performClick(); compose.waitForIdle()
+    }
     private fun back() { InstrumentationRegistry.getInstrumentation().sendKeyDownUpSync(KeyEvent.KEYCODE_BACK); compose.waitForIdle() }
     private fun capture(name: String) {
         compose.waitForIdle(); Thread.sleep(400)
@@ -43,16 +47,16 @@ class S11NavigationTest {
     }
     @Test fun completeNavigationRetainsDetailAcrossTabsAndReturnsToLogin() {
         capture("login"); login(); capture("home")
-        click("Giorno A · Spinta"); tab("Scheda").assertIsSelected(); capture("day")
+        openDay(); tab("Scheda").assertIsSelected(); capture("day")
         scrollTo("Plank"); compose.onAllNodesWithText("Plank")[0].performClick()
         tab("Scheda").assertIsSelected(); capture("detail")
         tab("Avvisi").performClick().assertIsSelected(); capture("alerts")
         tab("Scheda").performClick().assertIsSelected()
-        compose.onNodeWithText("Apri timer di recupero").assertExists()
+        compose.onNodeWithContentDescription("Apri timer di recupero").assertExists()
         compose.onNodeWithContentDescription("Indietro").performClick()
         compose.onNodeWithText("Petto e stabilità").assertExists()
         compose.onNodeWithContentDescription("Indietro").performClick()
-        compose.onNodeWithText("Giorno A · Spinta").assertExists()
+        compose.onAllNodesWithText("Giorno A · Spinta")[0].assertExists()
         tab("Impostazioni").performClick().assertIsSelected(); capture("settings")
         scrollTo("Versione"); capture("settings-version")
         click("Esci"); capture("logout-confirmation")
@@ -63,9 +67,9 @@ class S11NavigationTest {
         capture("logout-login")
     }
     @Test fun localWeightNotesAndTimerRemainReachableInRealShell() {
-        login(); click("Giorno A · Spinta"); scrollTo("Plank"); compose.onAllNodesWithText("Plank")[0].performClick()
-        compose.onNodeWithText("Apri timer di recupero").performScrollTo().performClick(); capture("timer")
-        back(); scrollTo("Registra peso"); compose.onNodeWithText("Registra peso").performClick()
+        login(); openDay(); scrollTo("Plank"); compose.onAllNodesWithText("Plank")[0].performClick()
+        compose.onNodeWithContentDescription("Apri timer di recupero").performClick(); capture("timer")
+        back(); compose.onNodeWithText("Registra peso").performClick()
         compose.onNodeWithText("Peso (kg)").performTextReplacement("47,5"); capture("weight-keyboard")
         compose.onNodeWithText("Salva").performScrollTo().performClick()
         scrollTo("47.5 kg"); compose.onAllNodesWithText("47.5 kg")[0].assertExists(); capture("weight-saved")
@@ -88,10 +92,10 @@ class S11NavigationTest {
         compose.waitUntil(5000) { compose.onAllNodesWithText("Non riusciamo a verificare il codice. Controlla la connessione e riprova.").fetchSemanticsNodes().isNotEmpty() }
         capture("login-network")
         click("Non hai il codice?"); compose.onNodeWithText("Ho capito").assertIsDisplayed().performClick()
-        login(); click("Giorno A · Spinta"); scrollTo("Plank"); compose.onAllNodesWithText("Plank")[0].performClick()
+        login(); openDay(); scrollTo("Plank"); compose.onAllNodesWithText("Plank")[0].performClick()
         compose.activityRule.scenario.onActivity { it.requestedOrientation = android.content.pm.ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE }
         compose.waitForIdle(); Thread.sleep(1500)
-        tab("Scheda").assertIsSelected(); compose.onNodeWithText("Apri timer di recupero").assertExists(); capture("detail-landscape")
+        tab("Scheda").assertIsSelected(); compose.onNodeWithContentDescription("Apri timer di recupero").assertExists(); capture("detail-landscape")
         compose.activityRule.scenario.onActivity { it.requestedOrientation = android.content.pm.ActivityInfo.SCREEN_ORIENTATION_PORTRAIT }
     }
 }

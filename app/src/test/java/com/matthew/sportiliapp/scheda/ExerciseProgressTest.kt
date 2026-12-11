@@ -39,7 +39,8 @@ class ExerciseProgressTest {
 
     @Test fun rangeKeepsRecentPoints() {
         val points = progressPoints(sessions, singles, ProgressMetric.MAX)
-        assertEquals(1, ProgressRange.MONTH.filter(points, now = 20 * day + 25 * day).size)
+        assertEquals(1, ProgressRange.MONTH.filter(points, now = 50 * day).size)
+        assertEquals(2, ProgressRange.MONTH.filter(points, now = 45 * day).size)
         assertEquals(3, ProgressRange.ALL.filter(points, now = 1000 * day).size)
     }
 

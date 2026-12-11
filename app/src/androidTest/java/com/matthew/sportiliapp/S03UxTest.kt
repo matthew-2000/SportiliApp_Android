@@ -22,7 +22,7 @@ class S03UxTest {
     @Test fun namedActionOpensFirstDayInExistingOrder() {
         compose.setContent { SportiliAppTheme { S03HomeFixture("active") } }
         compose.onNodeWithText("Continua dal prossimo allenamento.").assertDoesNotExist()
-        compose.onNodeWithText("Apri Giorno A · Spinta").performScrollTo().performClick()
+        compose.onNodeWithContentDescription("Prossimo allenamento: Giorno A · Spinta").performScrollTo().performClick()
         compose.onNodeWithText("Dettaglio locale · first-z").assertIsDisplayed()
     }
 
@@ -38,9 +38,9 @@ class S03UxTest {
     @Test fun cachedErrorRetainsDaysAndRetryClearsBanner() {
         compose.setContent { SportiliAppTheme { S03HomeFixture("cached-error") } }
         compose.onNodeWithText("Nessuna scheda disponibile").assertDoesNotExist()
-        compose.onNodeWithText("Aggiornamento non riuscito. Mostriamo gli ultimi dati disponibili.").assertIsDisplayed()
+        compose.onNodeWithText("Scheda non aggiornata. Stai vedendo l’ultima versione ricevuta.").assertIsDisplayed()
         compose.onNodeWithText("Riprova").performClick()
-        compose.onNodeWithText("Aggiornamento non riuscito. Mostriamo gli ultimi dati disponibili.").assertDoesNotExist()
+        compose.onNodeWithText("Scheda non aggiornata. Stai vedendo l’ultima versione ricevuta.").assertDoesNotExist()
         compose.onNode(hasScrollToNodeAction()).performScrollToNode(hasText("Giorno B · Trazione e stabilità del tronco"))
         compose.onNodeWithText("Giorno B · Trazione e stabilità del tronco").assertIsDisplayed()
     }

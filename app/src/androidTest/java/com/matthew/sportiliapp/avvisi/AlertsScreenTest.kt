@@ -58,7 +58,7 @@ class AlertsScreenTest {
     }
     @Test fun allPrioritiesAndExpiredDateRemainReadableWithoutDuplicateChips() {
         compose.setContent { SportiliAppTheme { AvvisiContent(AlertsFeedUiState.Success(s06Alerts()), {}) } }
-        listOf("Priorità alta", "Priorità media", "Priorità bassa", "Senza priorità").forEach {
+        listOf("Importante", "Da sapere", "Aggiornamento bassa", "Aggiornamento nessuna").forEach {
             compose.onAllNodesWithText(it).onFirst().performScrollTo().assertIsDisplayed()
         }
         compose.onNode(hasScrollToIndexAction()).performScrollToNode(hasText("Scaduti (1)"))
@@ -84,8 +84,7 @@ class AlertsScreenTest {
 
     @Test fun emptyFeedShowsTheExistingEmptyState() {
         compose.setContent { SportiliAppTheme { AvvisiContent(AlertsFeedUiState.Success(emptyList()), {}) } }
-        compose.onNodeWithText("Nessun avviso disponibile").assertIsDisplayed()
-        compose.onNodeWithText("Controlla più tardi per nuovi aggiornamenti.").assertIsDisplayed()
+        compose.onNodeWithText("Nessun avviso").assertIsDisplayed()
     }
 
 }

@@ -33,8 +33,9 @@ class S04UxTest {
         assertTrue(image.bottom < prescription.top)
         compose.onAllNodesWithText("Plank").assertCountEquals(1)
         compose.onNodeWithText("Immagine non disponibile").assertIsDisplayed()
-        compose.onNodeWithText("Apri timer di recupero").performClick()
-        compose.onNodeWithText("Timer recupero").assertExists()
+        compose.onNodeWithContentDescription("Apri timer di recupero").performClick()
+        compose.onNodeWithText("−15″").assertExists()
+        compose.onNodeWithText("Durata").assertExists()
     }
 
     @Test fun tripleSelectionUsesDistinctNotesAndLegacyKeyAndBackReturnsToDay() {

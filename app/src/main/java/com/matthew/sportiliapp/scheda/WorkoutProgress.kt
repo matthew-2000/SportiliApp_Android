@@ -149,7 +149,7 @@ internal fun WorkoutProgressCard(
                 Text(
                     when {
                         isRunning && nextDay != null -> "Prossimo allenamento"
-                        status == WorkoutStatus.Requested -> "Nuova scheda richiesta"
+                        status == WorkoutStatus.Requested -> "Richiesta inviata"
                         status == WorkoutStatus.Expired -> "Scheda terminata"
                         else -> "La tua scheda"
                     },
