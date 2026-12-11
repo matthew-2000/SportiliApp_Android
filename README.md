@@ -20,7 +20,7 @@ SportiliApp is my passion project, crafted with love to help you conquer your fi
 
 ## Prerequisites: What You Need
 
-- An Android device (version 5.0 Lollipop or higher)
+- An Android device with Android 8.1 (API 27) or later
 - Internet connection to fuel your fitness journey
 
 ## Getting Started: Join the Fun!
@@ -37,7 +37,7 @@ Want to make SportiliApp even better? Awesome! Feel free to open an issue or sub
 
 ## License
 
-This project is licensed under the MIT License. See the LICENSE file for more details.
+This project is licensed under the MIT License.
 
 ## Contact
 
