@@ -19,3 +19,8 @@
 # If you keep the line number information, uncomment this to
 # hide the original source file name.
 #-renamesourcefileattribute SourceFile
+# Firebase Realtime Database and Gson map these classes by reflection
+# (DataSnapshot.getValue(Class), Gson.toJson/fromJson): keep their names,
+# no-arg constructors, fields and accessors so the stored JSON keeps matching.
+-keepattributes Signature,*Annotation*,InnerClasses,EnclosingMethod
+-keep class com.matthew.sportiliapp.model.** { *; }

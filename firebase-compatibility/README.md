@@ -109,7 +109,7 @@ dati di produzione.
 
 ### Contratti delle regole Firebase
 
-`compatibility.test.mjs` verifica 12 scenari di accesso osservati nel codice:
+`compatibility.test.mjs` verifica 13 scenari di accesso osservati nel codice:
 
 - iOS legacy legge `/fausto` e tutto `/users` prima di `signInAnonymously`
   (la versione corretta legge soltanto `/users/{code}`; il contratto legacy resta coperto);
@@ -122,6 +122,7 @@ dati di produzione.
   schede, giorni, gruppi, esercizi e avvisi, e gestisce le segnalazioni;
 - l'aggiornamento parziale del nome introdotto dalla correzione conserva
   scheda e storico;
+- entrambi leggono il consiglio di aggiornamento facoltativo in `appConfig/{android,ios}`;
 - la lettura Storage resta possibile senza Auth e con Auth anonima.
 
 Riferimenti Android: `LoginScreen.kt`, `newadmin/utils/AdminAccessValidator.kt`,

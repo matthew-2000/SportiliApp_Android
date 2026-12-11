@@ -19,3 +19,6 @@ local.properties
 /output/pdf/sportiliapp-summary.pdf
 /tmp/pdfs/sportiliapp-summary.png
 /.kotlin/
+__pycache__/
+*.pyc
+/tmp/
