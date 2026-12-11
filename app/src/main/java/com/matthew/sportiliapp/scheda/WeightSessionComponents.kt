@@ -47,7 +47,13 @@ internal const val WEIGHT_STEP = 2.5
 internal fun steppedWeight(current: String, fallback: Double?, delta: Double): String {
     val base = parsedWeightInput(current) ?: fallback ?: 0.0
     val next = (base + delta).coerceAtLeast(0.0)
-    return if (next <= 0.0) "" else formatWeight(next)
+    return if (next <= 0.0) "" else preciseWeight(next)
+}
+
+/** Editable value with up to two decimals (21.25 stays 21.25), no trailing zeros. */
+internal fun preciseWeight(weight: Double): String {
+    val text = editingString(weight)
+    return if (text.contains('.') || text.contains(',')) text.trimEnd('0').trimEnd('.', ',') else text
 }
 
 internal fun steppedReps(current: String, delta: Int): String =

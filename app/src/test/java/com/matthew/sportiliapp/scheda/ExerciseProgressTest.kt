@@ -66,6 +66,7 @@ class ExerciseProgressTest {
         assertEquals("52.5".replace('.', ','), steppedWeight("50", null, WEIGHT_STEP).replace('.', ','))
         assertEquals("42.5".replace('.', ','), steppedWeight("", 40.0, WEIGHT_STEP).replace('.', ','))
         assertEquals("", steppedWeight("2", null, -WEIGHT_STEP))
+        assertEquals("23.75".replace('.', ','), steppedWeight("21.25", null, WEIGHT_STEP).replace('.', ','))
         assertEquals("1", steppedReps("1", -1))
         assertEquals("9", steppedReps("8", 1))
     }
