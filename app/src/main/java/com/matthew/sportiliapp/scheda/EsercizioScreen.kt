@@ -3,6 +3,7 @@ package com.matthew.sportiliapp.scheda
 import android.content.res.Configuration
 import androidx.activity.compose.BackHandler
 import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -15,8 +16,10 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -96,6 +99,7 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.semantics.Role
@@ -122,7 +126,7 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 fun EsercizioScreen(
     navController: NavHostController,
@@ -262,6 +266,8 @@ fun EsercizioScreen(
         contentWindowInsets = WindowInsets(0, 0, 0, 0),
         topBar = {
             TopAppBar(
+                expandedHeight = if (showProgress) (64 * LocalDensity.current.fontScale.coerceAtLeast(1f)).dp
+                    else TopAppBarDefaults.TopAppBarExpandedHeight,
                 title = {
                     if (showProgress) Column {
                         Text("Progressi", maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -344,9 +350,9 @@ fun EsercizioScreen(
                     item { Column(verticalArrangement = Arrangement.spacedBy(14.dp)) { ProgressChartCard(sessions, sortedLogs) } }
                     item {
                         OutlinedCard {
-                            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                                Text("Storico", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold,
-                                    modifier = Modifier.weight(1f))
+                            FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                Text("Storico", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
                                 Text("Tocca per modificare", style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant)
                             }
