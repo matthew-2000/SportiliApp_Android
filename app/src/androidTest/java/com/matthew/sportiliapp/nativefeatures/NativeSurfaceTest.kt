@@ -125,7 +125,7 @@ class NativeSurfaceTest {
                         val view = WorkoutWidget().createViews(themed, 9001, compact).apply(themed, null)
                         val title = view.findViewById<android.widget.TextView>(com.matthew.sportiliapp.R.id.widget_title)
                         assertEquals("Giorno A", title.text.toString())
-                        assertEquals("1 esercizio", view.findViewById<android.widget.TextView>(com.matthew.sportiliapp.R.id.widget_detail).text.toString())
+                        assertEquals("Spinta · 1 esercizio", view.findViewById<android.widget.TextView>(com.matthew.sportiliapp.R.id.widget_detail).text.toString())
                         if (dark) darkTitleColor = title.currentTextColor else lightTitleColor = title.currentTextColor
                     }
                 }
