@@ -31,7 +31,7 @@ class S05UxTest {
 
     @Test fun weightValidationFailureAndRetryKeepDraftAndAcceptBothSeparators() {
         configure(0); weight(); inputWeight("NaN"); compose.onNodeWithText("Salva").performClick()
-        compose.onNodeWithText("Inserisci un peso maggiore di zero.").assertExists()
+        compose.onNodeWithText("Inserisci un numero maggiore di zero.").assertExists()
         compose.runOnUiThread { assertTrue(compose.activity.writeKeys.isEmpty()) }
         inputWeight("47,5"); outcome("failure"); compose.onNodeWithText("Salva").performClick()
         compose.onNodeWithText("Salvataggio non riuscito. Riprova.").assertExists()
