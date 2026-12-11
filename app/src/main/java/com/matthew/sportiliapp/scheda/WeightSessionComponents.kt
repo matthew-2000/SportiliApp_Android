@@ -145,15 +145,19 @@ internal fun WeightSessionEditor(
                                     }
                                 }
                             }
-                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically) {
+                            // One stepper per line: two side by side don't fit a 360 dp phone.
+                            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                                Text("Ripetizioni", style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
                                 StepperField(
                                     value = row.reps, unit = "rip.", description = "Ripetizioni serie ${index + 1}",
-                                    keyboard = KeyboardType.Number, enabled = !saving, width = 56.dp,
+                                    keyboard = KeyboardType.Number, enabled = !saving, width = 80.dp,
                                     onMinus = { rows = rows.update(index) { it.copy(reps = steppedReps(it.reps, -1)) } },
                                     onPlus = { rows = rows.update(index) { it.copy(reps = steppedReps(it.reps, 1)) } },
                                     onValue = { v -> rows = rows.update(index) { it.copy(reps = v) } }
                                 )
+                            }
+                            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                                Text("Peso", style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
                                 StepperField(
                                     value = row.weight, unit = "kg", description = "Peso (kg) serie ${index + 1}",
                                     keyboard = KeyboardType.Decimal, enabled = !saving, width = 80.dp,

@@ -84,9 +84,12 @@ fun GiornoScreen(navController: NavHostController, giornoId: String, viewModel: 
     val exerciseData by viewModel.userExerciseData.observeAsState(initial = emptyMap())
     val allSessions by viewModel.weightSessions.observeAsState(initial = emptyMap())
     val doneToday = remember(giorno, exerciseData, allSessions) {
-        giorno?.gruppiMuscolari?.values?.flatMap { it.esercizi.entries }
-            ?.filter { (_, e) -> isLoggedToday(e.name, viewModel::exerciseKeyFromName, exerciseData, allSessions) }
-            ?.map { it.key }?.toSet().orEmpty()
+        // Exercise ids repeat across groups (esercizio1, esercizio2…): key by group and exercise.
+        giorno?.gruppiMuscolari?.entries?.flatMap { (groupId, group) ->
+            group.esercizi.entries
+                .filter { (_, e) -> isLoggedToday(e.name, viewModel::exerciseKeyFromName, exerciseData, allSessions) }
+                .map { (exerciseId, _) -> "$groupId/$exerciseId" }
+        }?.toSet().orEmpty()
     }
     val listState = rememberLazyListState()
     val scope = rememberCoroutineScope()
@@ -206,7 +209,7 @@ fun GruppoSection(gruppo: GruppoMuscolare, navController: NavHostController, gru
         }
         gruppo.esercizi.forEach { (esercizioId, esercizio) ->
             key(esercizioId) {
-                EsercizioRow(esercizio = esercizio, done = esercizioId in doneToday) {
+                EsercizioRow(esercizio = esercizio, done = "$gruppoId/$esercizioId" in doneToday) {
                     // Passa solo gli ID nella route
                     navController.navigate("esercizio/$giornoId/$gruppoId/$esercizioId")
                 }
