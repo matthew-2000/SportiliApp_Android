@@ -40,7 +40,9 @@ class ProgressAccessibilityTest {
                 }
             }
         }
-        for (label in listOf("Record", "Dall’inizio", "Allenamenti", "1 mese", "3 mesi", "Tutto")) {
+        // Default range is 3 months: the summary starts from the month of its first point.
+        val since = "Da " + java.text.SimpleDateFormat("MMMM", java.util.Locale.ITALIAN).format(java.util.Date(now - 70 * day))
+        for (label in listOf("Record", since, "Allenamenti", "1 mese", "3 mesi", "Tutto")) {
             val node = compose.onNodeWithText(label, useUnmergedTree = true)
             node.performScrollTo().assertIsDisplayed()
             val layouts = mutableListOf<TextLayoutResult>()
