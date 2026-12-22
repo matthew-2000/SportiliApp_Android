@@ -37,7 +37,7 @@ data class WorkoutWeightSession(val id: String, val timestamp: Long, val sets: L
 
 /** Only unambiguous prescriptions; free-form trainer instructions remain unchanged. */
 fun workoutRepetitions(prescription: String): List<Int> {
-    val text = prescription.lowercase(java.util.Locale.ROOT).replace(" ", "").replace('×', 'x').replace('–', '-')
+    val text = prescription.lowercase(java.util.Locale.ROOT).replace(" ", "").replace('×', 'x').replace('–', '-').replace('/', '-')
     if (Regex("^[0-9]+(-[0-9]+)+$").matches(text)) {
         val reps = text.split('-').map { it.toIntOrNull() ?: return emptyList() }
         return reps.takeIf { it.size in 2..20 && it.all { rep -> rep in 1..1000 } }.orEmpty()

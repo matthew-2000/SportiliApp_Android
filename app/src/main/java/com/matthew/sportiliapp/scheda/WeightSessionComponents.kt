@@ -2,7 +2,11 @@ package com.matthew.sportiliapp.scheda
 
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.material.icons.Icons
@@ -53,6 +57,9 @@ private data class WeightSetDraft(val reps: String = "", val weight: String = ""
     }
 }
 
+/** Lets the editor also save one weight for the whole exercise. */
+internal class SingleWeightEntry(val lastWeight: Double?, val onSave: (Double, () -> Unit, (String) -> Unit) -> Unit)
+
 /** One step on the weight stepper. */
 internal const val WEIGHT_STEP = 2.5
 
@@ -77,8 +84,12 @@ internal fun WeightSessionEditor(
     context: WeightSessionEditorContext,
     sessions: List<WorkoutWeightSession>,
     onDismiss: () -> Unit,
+    single: SingleWeightEntry? = null,
     onSave: (WorkoutWeightSession, () -> Unit, (String) -> Unit) -> Unit
 ) {
+    val offersSingle = single != null && context.session == null
+    var isSingle by remember(context.id) { mutableStateOf(offersSingle) }
+    var singleWeight by remember(context.id) { mutableStateOf("") }
     val initial = remember(context.id) {
         context.session?.sets?.map { WeightSetDraft(it.reps.toString(), preciseWeight(it.weight)) }
             ?: context.reps.map { WeightSetDraft(reps = it.toString()) }.ifEmpty { listOf(WeightSetDraft()) }
@@ -91,12 +102,13 @@ internal fun WeightSessionEditor(
     val previous = sessions.lastOrNull { it.id != context.id && reps.size == rows.size && it.matches(reps) }
     // Shown next to each set: the last session with the same number of sets, even if reps changed.
     val reference = previous ?: sessions.filter { it.id != context.id && it.sets.size == rows.size }.maxByOrNull { it.timestamp }
+    val isDirty = rows != initial || singleWeight.isNotBlank()
     val close = {
         if (!saving) {
-            if (rows != initial) confirmsDiscard = true else onDismiss()
+            if (isDirty) confirmsDiscard = true else onDismiss()
         }
     }
-    val currentDirty by rememberUpdatedState(rows != initial)
+    val currentDirty by rememberUpdatedState(isDirty)
     val currentSaving by rememberUpdatedState(saving)
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true, confirmValueChange = { value ->
         if (value == SheetValue.Hidden && (currentSaving || currentDirty)) {
@@ -104,8 +116,17 @@ internal fun WeightSessionEditor(
             false
         } else true
     })
-    val save = {
-        if (!saving) {
+    val save: () -> Unit = {
+        if (saving) Unit
+        else if (isSingle && single != null) {
+            val weight = parsedWeightInput(singleWeight)
+            if (weight == null) error = "Inserisci un numero maggiore di zero."
+            else {
+                error = null
+                saving = true
+                single.onSave(weight, { saving = false; onDismiss() }, { saving = false; error = it })
+            }
+        } else {
             val sets = rows.mapNotNull { it.value() }
             if (sets.size != rows.size) {
                 error = "Controlla ripetizioni e pesi di tutte le serie."
@@ -130,13 +151,30 @@ internal fun WeightSessionEditor(
                 Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()).padding(horizontal = 16.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
-                Text(if (context.session == null) "Registra pesi" else "Modifica pesi",
+                Text(if (context.session != null) "Modifica pesi" else if (offersSingle) "Registra peso" else "Registra pesi",
                     style = MaterialTheme.typography.headlineSmall.copy(fontSize = 22.sp), fontWeight = FontWeight.Bold,
                     modifier = Modifier.padding(start = 4.dp))
                 Text(
-                    listOfNotNull(context.name, prescriptionLabel(context.reps), "i kg salgono o scendono di 2,5").joinToString(" · "),
+                    listOfNotNull(context.name, prescriptionLabel(context.reps), "i kg salgono o scendono di 2,5".takeIf { !isSingle }).joinToString(" · "),
                     style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                if (context.session == null && previous != null) {
+                if (offersSingle) SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
+                    listOf("Peso singolo", "Pesi per serie").forEachIndexed { index, label ->
+                        SegmentedButton(
+                            selected = isSingle == (index == 0), enabled = !saving,
+                            onClick = { isSingle = index == 0; error = null },
+                            shape = SegmentedButtonDefaults.itemShape(index, 2),
+                            colors = SegmentedButtonDefaults.colors(
+                                activeContainerColor = MaterialTheme.sportiliStatusColors.warningContainer,
+                                activeContentColor = MaterialTheme.sportiliStatusColors.onWarningContainer)
+                        ) { Text(label, fontWeight = FontWeight.SemiBold) }
+                    }
+                }
+                if (isSingle && single != null) SingleWeightFields(
+                    value = singleWeight, lastWeight = single.lastWeight, error = error, enabled = !saving,
+                    onValue = { singleWeight = it; error = null }, onDone = save
+                )
+                if (isSingle) Spacer(Modifier.height(4.dp))
+                if (!isSingle && context.session == null && previous != null) {
                     FilledTonalButton(
                         onClick = {
                             rows = rows.mapIndexed { index, row -> row.copy(weight = preciseWeight(previous.sets[index].weight)) }
@@ -154,7 +192,7 @@ internal fun WeightSessionEditor(
                         Text("Usa i pesi dell’ultima volta", fontWeight = FontWeight.Bold, fontSize = 13.sp)
                     }
                 }
-                rows.forEachIndexed { index, row ->
+                if (!isSingle) rows.forEachIndexed { index, row ->
                     val last = reference?.sets?.getOrNull(index)
                     Surface(
                         shape = RoundedCornerShape(18.dp),
@@ -217,7 +255,7 @@ internal fun WeightSessionEditor(
                         }
                     }
                 }
-                if (rows.size < 20) {
+                if (!isSingle && rows.size < 20) {
                     TextButton(onClick = { rows = rows + (rows.lastOrNull()?.copy() ?: WeightSetDraft()) }, enabled = !saving,
                         modifier = Modifier.align(Alignment.CenterHorizontally)) {
                         Icon(Icons.Filled.Add, contentDescription = null)
@@ -225,16 +263,16 @@ internal fun WeightSessionEditor(
                         Text("Aggiungi serie")
                     }
                 }
-                error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+                error?.takeIf { !isSingle }?.let { Text(it, color = MaterialTheme.colorScheme.error) }
                 if (saving) Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    CircularProgressIndicator(Modifier.size(20.dp)); Text("Salvataggio pesi…")
+                    CircularProgressIndicator(Modifier.size(20.dp)); Text(if (isSingle) "Salvataggio peso…" else "Salvataggio pesi…")
                 }
             }
             HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
             Row(Modifier.fillMaxWidth().padding(16.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 OutlinedButton(onClick = close, enabled = !saving, modifier = Modifier.weight(1f).heightIn(min = 52.dp)) { Text("Annulla") }
                 Button(onClick = save, enabled = !saving, modifier = Modifier.weight(2f).heightIn(min = 52.dp)) {
-                    Text("Salva pesi", fontWeight = FontWeight.Bold)
+                    Text(if (isSingle) "Salva" else "Salva pesi", fontWeight = FontWeight.Bold)
                 }
             }
         }
@@ -243,6 +281,41 @@ internal fun WeightSessionEditor(
         AlertDialog(onDismissRequest = { confirmsDiscard = false }, title = { Text("Scartare i pesi inseriti?") },
             confirmButton = { TextButton(onClick = onDismiss) { Text("Scarta modifiche") } },
             dismissButton = { TextButton(onClick = { confirmsDiscard = false }) { Text("Continua a modificare") } })
+    }
+}
+
+/** One weight for the whole exercise: typed, or moved by one step from the last one. */
+@Composable
+private fun SingleWeightFields(
+    value: String, lastWeight: Double?, error: String?, enabled: Boolean, onValue: (String) -> Unit, onDone: () -> Unit
+) {
+    val focus = remember { FocusRequester() }
+    LaunchedEffect(Unit) { focus.requestFocus() }
+    val muted = IconButtonDefaults.filledIconButtonColors(
+        containerColor = MaterialTheme.colorScheme.surfaceVariant, contentColor = MaterialTheme.colorScheme.onSurface)
+    Row(verticalAlignment = Alignment.Top, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        // The top padding lines the buttons up with the text field, below its floating label.
+        FilledIconButton(onClick = { onValue(steppedWeight(value, lastWeight, -WEIGHT_STEP)) }, enabled = enabled, colors = muted,
+            modifier = Modifier.padding(top = 12.dp).size(48.dp)) {
+            Icon(com.matthew.sportiliapp.ui.theme.MinusIcon, contentDescription = "Togli 2,5 kg")
+        }
+        OutlinedTextField(
+            value = value, onValueChange = onValue, label = { Text("Peso (kg)") }, singleLine = true, enabled = enabled,
+            isError = error != null, supportingText = { Text(error ?: "Ad esempio 47,5.") },
+            textStyle = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.Bold, textAlign = TextAlign.Center),
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal, imeAction = ImeAction.Done),
+            keyboardActions = KeyboardActions(onDone = { onDone() }),
+            modifier = Modifier.weight(1f).focusRequester(focus)
+        )
+        FilledIconButton(onClick = { onValue(steppedWeight(value, lastWeight, WEIGHT_STEP)) }, enabled = enabled, colors = muted,
+            modifier = Modifier.padding(top = 12.dp).size(48.dp)) {
+            Icon(Icons.Filled.Add, contentDescription = "Aggiungi 2,5 kg")
+        }
+    }
+    lastWeight?.let { last ->
+        AssistChip(onClick = { onValue(preciseWeight(last)) }, enabled = enabled,
+            label = { Text("Usa ultimo peso · ${sessionWeight(last)} kg") },
+            leadingIcon = { Icon(com.matthew.sportiliapp.ui.theme.CopyIcon, contentDescription = null, modifier = Modifier.size(18.dp)) })
     }
 }
 

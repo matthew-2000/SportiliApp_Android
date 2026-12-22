@@ -42,7 +42,7 @@ class S11NavigationTest {
     private fun login() {
         compose.onNodeWithContentDescription("Codice di accesso").performTextReplacement("AB12CD")
         click("Accedi")
-        compose.waitUntil(5000) { compose.onAllNodes(isSelectable()).fetchSemanticsNodes().size == 3 }
+        compose.waitUntil(5000) { compose.onAllNodes(isSelectable()).fetchSemanticsNodes().size == 4 }
         tab("Scheda").assertIsSelected()
     }
     @Test fun completeNavigationRetainsDetailAcrossTabsAndReturnsToLogin() {
@@ -50,6 +50,9 @@ class S11NavigationTest {
         openDay(); tab("Scheda").assertIsSelected(); capture("day")
         scrollTo("Plank"); compose.onAllNodesWithText("Plank")[0].performClick()
         tab("Scheda").assertIsSelected(); capture("detail")
+        tab("Progressi").performClick().assertIsSelected(); capture("progress")
+        compose.onNodeWithText("Plank").performScrollTo().performClick()
+        compose.onNodeWithText("Storico").assertExists(); tab("Progressi").assertIsSelected()
         tab("Avvisi").performClick().assertIsSelected(); capture("alerts")
         tab("Scheda").performClick().assertIsSelected()
         compose.onNodeWithContentDescription("Apri timer di recupero").assertExists()
@@ -72,7 +75,7 @@ class S11NavigationTest {
         back(); compose.onNodeWithText("Registra peso").performClick()
         compose.onNodeWithText("Peso (kg)").performTextReplacement("47,5"); capture("weight-keyboard")
         compose.onNodeWithText("Salva").performScrollTo().performClick()
-        scrollTo("47.5 kg"); compose.onAllNodesWithText("47.5 kg")[0].assertExists(); capture("weight-saved")
+        compose.onAllNodesWithText("47,5", substring = true)[0].assertExists(); capture("weight-saved")
         compose.onNode(hasScrollToNodeAction()).performScrollToNode(hasContentDescription("Note personali. Apri editor"))
         compose.onNodeWithContentDescription("Note personali. Apri editor").performScrollTo().performClick()
         compose.onNodeWithText("Nota personale").performTextReplacement("Nota locale S11"); capture("notes-keyboard")

@@ -1,5 +1,23 @@
 package com.matthew.sportiliapp.scheda
 import android.content.res.Configuration
+import android.os.Build
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
+import androidx.compose.runtime.collectAsState
+import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.platform.LocalContext
+import com.matthew.sportiliapp.ui.theme.pageTopBarColors
+import com.matthew.sportiliapp.model.ActiveWorkout
+import com.matthew.sportiliapp.model.workoutExercises
+import com.matthew.sportiliapp.model.workoutRepetitions
+import com.matthew.sportiliapp.nativefeatures.CurrentWorkoutStore
+import com.matthew.sportiliapp.nativefeatures.WorkoutNotification
+import com.matthew.sportiliapp.openTab
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -17,7 +35,6 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -25,7 +42,6 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -74,7 +90,6 @@ import com.matthew.sportiliapp.model.Esercizio
 import com.matthew.sportiliapp.model.Giorno
 import com.matthew.sportiliapp.model.GruppoMuscolare
 import com.matthew.sportiliapp.model.SchedaViewModel
-import com.matthew.sportiliapp.ui.theme.BrandAccent
 import com.matthew.sportiliapp.ui.theme.SportiliAppTheme
 import com.matthew.sportiliapp.ui.theme.sportiliStatusColors
 
@@ -96,12 +111,53 @@ fun GiornoScreen(navController: NavHostController, giornoId: String, viewModel: 
     }
     val listState = rememberLazyListState()
     val scope = rememberCoroutineScope()
+    val context = LocalContext.current
+    val code = viewModel.getCurrentUserCode().orEmpty()
+    val exercises = remember(giorno) { giorno?.let(::workoutExercises).orEmpty() }
+    val running by CurrentWorkoutStore.value.collectAsState()
+    val workoutScope = scheda?.let { ActiveWorkout.scope(code, it, giornoId) }
+    // The trainer may have changed the day since the start: count the exercises as they are now.
+    val active = running?.takeIf { it.scope == workoutScope }?.copy(exercises = exercises)
+    var confirmsFinish by androidx.compose.runtime.saveable.rememberSaveable { androidx.compose.runtime.mutableStateOf(false) }
+    var confirmsReplace by androidx.compose.runtime.saveable.rememberSaveable { androidx.compose.runtime.mutableStateOf(false) }
+    val snackbar = remember { SnackbarHostState() }
+    val notifications = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {
+        WorkoutNotification.sync(context)
+    }
+    val start = {
+        if (workoutScope != null && giorno != null) {
+            CurrentWorkoutStore.start(context, ActiveWorkout(workoutScope, giorno.name, exercises, System.currentTimeMillis()))
+            if (Build.VERSION.SDK_INT >= 33) notifications.launch(android.Manifest.permission.POST_NOTIFICATIONS)
+        }
+    }
+    val finish = {
+        if (CurrentWorkoutStore.finish(context, active?.id) != null) scope.launch {
+            val result = snackbar.showSnackbar("Allenamento salvato nei Progressi", actionLabel = "Vedi", duration = SnackbarDuration.Short)
+            if (result == SnackbarResult.ActionPerformed) navController.openTab("progressi")
+        }
+        Unit
+    }
     var showTimer by androidx.compose.runtime.saveable.rememberSaveable { androidx.compose.runtime.mutableStateOf(false) }
 
+    val scroll = TopAppBarDefaults.pinnedScrollBehavior()
     Scaffold(
+        modifier = Modifier.nestedScroll(scroll.nestedScrollConnection),
         contentWindowInsets = WindowInsets(0, 0, 0, 0),
+        snackbarHost = { SnackbarHost(snackbar) },
+        bottomBar = {
+            // Kept while it slides away, after the workout is gone.
+            var shown by remember { androidx.compose.runtime.mutableStateOf(active) }
+            if (active != null) shown = active
+            AnimatedVisibility(visible = active != null, enter = expandVertically() + fadeIn(), exit = shrinkVertically() + fadeOut()) {
+                shown?.let { workout ->
+                    ActiveWorkoutBar(workout) { if (workout.isFinished) finish() else confirmsFinish = true }
+                }
+            }
+        },
         topBar = {
             TopAppBar(
+                colors = pageTopBarColors(),
+                scrollBehavior = scroll,
                 title = {
                     Column {
                         Text(text = giorno?.name ?: "Giorno", maxLines = 2, overflow = TextOverflow.Ellipsis)
@@ -131,7 +187,6 @@ fun GiornoScreen(navController: NavHostController, giornoId: String, viewModel: 
         content = { padding ->
             if (giorno != null) {
                 val groups = giorno.gruppiMuscolari.entries.toList()
-                val total = groups.sumOf { it.value.esercizi.size }
                 LazyColumn(
                     state = listState,
                     modifier = Modifier.padding(padding),
@@ -142,14 +197,28 @@ fun GiornoScreen(navController: NavHostController, giornoId: String, viewModel: 
                             androidx.compose.runtime.derivedStateOf { (listState.firstVisibleItemIndex - 1).coerceAtLeast(0) }
                         }
                         DayHeader(
-                            done = doneToday.size, total = total,
+                            startCard = if (active == null) {
+                                {
+                                    WorkoutStartCard(
+                                        runningElsewhere = running?.name,
+                                        enabled = code.isNotEmpty() && exercises.isNotEmpty(),
+                                        onStart = { if (running == null) start() else confirmsReplace = true }
+                                    )
+                                }
+                            } else null,
                             groups = groups.map { it.value.nome to it.value.esercizi.size },
                             selected = current,
                             onGroup = { index -> scope.launch { listState.animateScrollToItem(index + 1) } }
                         )
                     }
                     items(groups, key = { it.key }) { (gruppoId, gruppo) ->
-                        GruppoSection(gruppo = gruppo, navController, gruppoId, giornoId, doneToday)
+                        GruppoSection(gruppo = gruppo, navController, gruppoId, giornoId, doneToday, tracking = { exerciseId, esercizio ->
+                            active?.exercises?.firstOrNull { it.key == "$gruppoId/$exerciseId" }?.let { exercise ->
+                                SetTracking(exercise, workoutRepetitions(esercizio.serie), active) { checks ->
+                                    CurrentWorkoutStore.toggle(context, active.id, checks, exercises)
+                                }
+                            }
+                        })
                     }
                 }
             } else {
@@ -187,6 +256,12 @@ fun GiornoScreen(navController: NavHostController, giornoId: String, viewModel: 
             }
         }
     )
+    if (confirmsFinish) active?.let {
+        FinishWorkoutDialog(it, onDismiss = { confirmsFinish = false }, onConfirm = { confirmsFinish = false; finish() })
+    }
+    if (confirmsReplace) running?.let {
+        ReplaceWorkoutDialog(it, onDismiss = { confirmsReplace = false }, onConfirm = { confirmsReplace = false; start() })
+    }
     if (showTimer) {
         ModalBottomSheet(
             onDismissRequest = { showTimer = false },
@@ -204,7 +279,8 @@ internal fun daySummary(giorno: Giorno): String {
 }
 
 @Composable
-fun GruppoSection(gruppo: GruppoMuscolare, navController: NavHostController, gruppoId: String, giornoId: String, doneToday: Set<String> = emptySet()) {
+internal fun GruppoSection(gruppo: GruppoMuscolare, navController: NavHostController, gruppoId: String, giornoId: String, doneToday: Set<String> = emptySet(),
+    tracking: (String, Esercizio) -> SetTracking? = { _, _ -> null }) {
     Column(
         modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
@@ -223,7 +299,8 @@ fun GruppoSection(gruppo: GruppoMuscolare, navController: NavHostController, gru
         }
         gruppo.esercizi.forEach { (esercizioId, esercizio) ->
             key(esercizioId) {
-                EsercizioRow(esercizio = esercizio, done = "$gruppoId/$esercizioId" in doneToday) {
+                EsercizioRow(esercizio = esercizio, weightsSaved = "$gruppoId/$esercizioId" in doneToday,
+                    tracking = tracking(esercizioId, esercizio)) {
                     // Passa solo gli ID nella route
                     navController.navigate("esercizio/$giornoId/$gruppoId/$esercizioId")
                 }
@@ -234,10 +311,9 @@ fun GruppoSection(gruppo: GruppoMuscolare, navController: NavHostController, gru
 
 /** Compact row: picture, name, prescription and rest as pills. A superset is a tinted box with one row per part. */
 @Composable
-fun EsercizioRow(esercizio: Esercizio, done: Boolean = false, onClick: () -> Unit) {
+internal fun EsercizioRow(esercizio: Esercizio, weightsSaved: Boolean = false, tracking: SetTracking? = null, onClick: () -> Unit) {
     val parts = exerciseNameParts(esercizio.name)
     if (parts.size > 1) {
-        val serieParts = esercizio.serie.split("+").map { it.trim() }.filter { it.isNotEmpty() }
         Surface(shape = RoundedCornerShape(22.dp), color = MaterialTheme.colorScheme.surfaceContainer) {
             Column(Modifier.fillMaxWidth().padding(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 Text(
@@ -248,52 +324,59 @@ fun EsercizioRow(esercizio: Esercizio, done: Boolean = false, onClick: () -> Uni
                     modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp).semantics { heading() }
                 )
                 parts.forEachIndexed { index, part ->
-                    val serie = if (serieParts.size == parts.size) serieParts[index] else if (index == 0) esercizio.serie else ""
+                    val serie = partSerie(esercizio.serie, parts.size, index) ?: if (index == 0) esercizio.serie else ""
                     val rest = if (index == parts.lastIndex) restLabel(esercizio.riposo) else "—"
-                    ExerciseRowCard(part, serie, rest, done, onClick)
+                    ExerciseRowCard(part, serie, rest, weightsSaved && index == 0, onClick = onClick)
+                }
+                // The parts are done one after the other: one set of buttons for all of them.
+                tracking?.let {
+                    Surface(shape = RoundedCornerShape(18.dp), color = MaterialTheme.colorScheme.surface, border = exerciseBorder(it.isDone)) {
+                        SetTracker(it)
+                    }
                 }
             }
         }
     } else {
-        ExerciseRowCard(esercizio.name, esercizio.serie, restLabel(esercizio.riposo), done, onClick)
+        ExerciseRowCard(esercizio.name, esercizio.serie, restLabel(esercizio.riposo), weightsSaved, tracking, onClick)
     }
 }
 
+/** Prescription of one part of a superset ("4x10 + 4x12"); null when the parts don't match the exercises. */
+internal fun partSerie(serie: String, parts: Int, index: Int): String? =
+    serie.split("+").map { it.trim() }.filter { it.isNotEmpty() }.takeIf { it.size == parts }?.get(index)
+
+/** Green once every set is ticked. */
 @Composable
-private fun ExerciseRowCard(name: String, serie: String, rest: String?, done: Boolean, onClick: () -> Unit) {
+private fun exerciseBorder(done: Boolean) =
+    if (done) BorderStroke(1.5.dp, MaterialTheme.sportiliStatusColors.onSuccessContainer.copy(alpha = 0.55f))
+    else BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+
+/** The top opens the exercise; the sets below, shown while training, are separate targets. */
+@Composable
+private fun ExerciseRowCard(name: String, serie: String, rest: String?, weightsSaved: Boolean, tracking: SetTracking? = null, onClick: () -> Unit) {
     val largeText = LocalDensity.current.fontScale >= 1.3f
     Surface(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(18.dp))
-            .clickable(role = Role.Button, onClick = onClick),
+        modifier = Modifier.fillMaxWidth(),
         color = MaterialTheme.colorScheme.surface,
         shape = RoundedCornerShape(18.dp),
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+        border = exerciseBorder(tracking?.isDone == true)
     ) {
-        Row(
-            modifier = Modifier.padding(start = 10.dp, top = 10.dp, bottom = 10.dp, end = 12.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(12.dp)
-        ) {
-            if (largeText) {
-                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    ExerciseThumbnail(name, size = 72.dp)
-                    ExerciseRowText(name, serie, rest, done)
-                }
-            } else {
-                ExerciseThumbnail(name, size = 56.dp)
-                Column(Modifier.weight(1f)) { ExerciseRowText(name, serie, rest, done) }
-            }
-            if (done) {
-                Surface(shape = CircleShape, color = MaterialTheme.sportiliStatusColors.successContainer,
-                    modifier = Modifier.size(28.dp)) {
-                    Box(contentAlignment = Alignment.Center) {
-                        Icon(com.matthew.sportiliapp.ui.theme.CheckLineIcon, contentDescription = "Pesi registrati oggi",
-                            tint = MaterialTheme.sportiliStatusColors.onSuccessContainer, modifier = Modifier.size(16.dp))
+        Column {
+            Row(
+                modifier = Modifier.clickable(role = Role.Button, onClick = onClick)
+                    .padding(start = 10.dp, top = 10.dp, bottom = 10.dp, end = 12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                if (largeText) {
+                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        ExerciseThumbnail(name, size = 72.dp)
+                        ExerciseRowText(name, serie, rest, weightsSaved)
                     }
+                } else {
+                    ExerciseThumbnail(name, size = 56.dp)
+                    Column(Modifier.weight(1f)) { ExerciseRowText(name, serie, rest, weightsSaved) }
                 }
-            } else {
                 Icon(
                     com.matthew.sportiliapp.ui.theme.ChevronRightIcon,
                     contentDescription = null,
@@ -301,42 +384,25 @@ private fun ExerciseRowCard(name: String, serie: String, rest: String?, done: Bo
                     modifier = Modifier.size(20.dp)
                 )
             }
+            tracking?.let { SetTracker(it) }
         }
     }
 }
 
 @Composable
-private fun ExerciseRowText(name: String, serie: String, rest: String?, done: Boolean) {
+private fun ExerciseRowText(name: String, serie: String, rest: String?, weightsSaved: Boolean) {
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        Text(name, style = MaterialTheme.typography.titleSmall.copy(fontSize = 15.sp), fontWeight = FontWeight.Bold,
-            color = if (done) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface)
-        PrescriptionChips(serie, rest)
+        Text(name, style = MaterialTheme.typography.titleSmall.copy(fontSize = 15.sp), fontWeight = FontWeight.Bold)
+        PrescriptionChips(serie, rest, weightsSaved)
     }
 }
 
-/** Today's progress and quick jumps to each muscle group. */
+/** Start card, while the day is not being trained, and quick jumps to each muscle group. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun DayHeader(done: Int, total: Int, groups: List<Pair<String, Int>>, selected: Int, onGroup: (Int) -> Unit) {
+private fun DayHeader(startCard: (@Composable () -> Unit)?, groups: List<Pair<String, Int>>, selected: Int, onGroup: (Int) -> Unit) {
     Column(Modifier.padding(horizontal = 16.dp, vertical = 4.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        Surface(
-            shape = RoundedCornerShape(18.dp),
-            color = MaterialTheme.colorScheme.surfaceContainerLow,
-            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
-        ) {
-            Column(Modifier.fillMaxWidth().padding(14.dp).semantics(mergeDescendants = true) {},
-                verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text("Oggi: $done di $total esercizi con pesi", style = MaterialTheme.typography.labelLarge,
-                    fontWeight = FontWeight.Bold)
-                LinearProgressIndicator(
-                    progress = { if (total == 0) 0f else done.toFloat() / total },
-                    modifier = Modifier.fillMaxWidth().height(8.dp).clip(RoundedCornerShape(4.dp)),
-                    color = BrandAccent,
-                    trackColor = MaterialTheme.colorScheme.surfaceVariant,
-                    drawStopIndicator = {}
-                )
-            }
-        }
+        startCard?.invoke()
         if (groups.size > 1) {
             Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 groups.forEachIndexed { index, (name, count) ->
@@ -381,7 +447,7 @@ internal fun isLoggedToday(
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun PrescriptionChips(serie: String, rest: String?) {
+private fun PrescriptionChips(serie: String, rest: String?, weightsSaved: Boolean = false) {
     FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
         if (serie.isNotBlank()) {
             PrescriptionChip(serie, MaterialTheme.sportiliStatusColors.warningContainer, MaterialTheme.sportiliStatusColors.onWarningContainer)
@@ -390,6 +456,7 @@ private fun PrescriptionChips(serie: String, rest: String?) {
             PrescriptionChip(it, MaterialTheme.colorScheme.surfaceContainer, MaterialTheme.colorScheme.onSurfaceVariant,
                 description = if (it == "—") "Nessun recupero" else "Recupero $it")
         }
+        if (weightsSaved) SavedWeightsChip()
     }
 }
 

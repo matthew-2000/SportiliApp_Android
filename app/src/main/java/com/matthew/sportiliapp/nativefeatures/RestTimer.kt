@@ -11,7 +11,16 @@ import com.matthew.sportiliapp.R
 /** One persisted deadline. No service or background loop is required. */
 object RestTimer {
     private const val ID = 7301
+    /** Seconds added by the action of the "rest finished" notification. */
+    private const val AGAIN = 30
     private fun prefs(c: Context) = c.getSharedPreferences("native_surfaces", Context.MODE_PRIVATE)
+
+    /** Calls [onChange] on the main thread whenever the timer starts, pauses or ends. Returns the function that stops it. */
+    fun observe(c: Context, onChange: () -> Unit): () -> Unit {
+        val listener = SharedPreferences.OnSharedPreferenceChangeListener { _, _ -> onChange() }
+        prefs(c).registerOnSharedPreferenceChangeListener(listener)
+        return { prefs(c).unregisterOnSharedPreferenceChangeListener(listener) }
+    }
     private fun owner(c: Context) = c.getSharedPreferences("shared", Context.MODE_PRIVATE).getString("code", "").orEmpty()
     fun deadline(c: Context): Long {
         val end = prefs(c).getLong("deadline", 0)
@@ -91,6 +100,10 @@ object RestTimer {
         clear(c)
         show(c, 0, true, name)
     }
+    /** A short extra rest, only if none has started meanwhile and the user is still the same. */
+    fun again(c: Context, forOwner: String?, exercise: String?) {
+        if (forOwner == owner(c) && deadline(c) == 0L && paused(c) == 0) start(c, AGAIN, exerciseName = exercise, nextSet = null)
+    }
     fun refresh(c: Context) {
         val end = deadline(c)
         if (end > 0 && remaining(c) > 0) show(c, end, false)
@@ -120,9 +133,13 @@ object RestTimer {
         if (finished) {
             b.setShowWhen(false)
                 .setStyle(NotificationCompat.BigTextStyle().bigText(listOfNotNull(exercise, detail).joinToString("\n")))
+                .addAction(R.drawable.ic_rest_add, "Altri $AGAIN secondi", PendingIntent.getBroadcast(c, "again".hashCode(),
+                    Intent(c, RestReceiver::class.java).setAction("again").putExtra("exercise", exercise).putExtra("owner", owner(c)),
+                    PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE))
         } else {
             b.setTimeoutAfter((end - System.currentTimeMillis()).coerceAtLeast(1))
                 .setWhen(end).setShowWhen(true).setUsesChronometer(true).setChronometerCountDown(true).setOngoing(true)
+                .setRequestPromotedOngoing(true)
                 .setProgress(total(c).coerceAtLeast(1), ((end - System.currentTimeMillis()) / 1000).toInt().coerceIn(0, total(c)), false)
                 .addAction(R.drawable.ic_rest_add, "+15″", action(c, "extend"))
                 .addAction(R.drawable.ic_rest_pause, "Pausa", action(c, "pause"))
@@ -156,6 +173,10 @@ class RestReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         if (intent.action == Intent.ACTION_BOOT_COMPLETED || intent.action == AlarmManager.ACTION_SCHEDULE_EXACT_ALARM_PERMISSION_STATE_CHANGED) {
             RestTimer.restore(context)
+            return
+        }
+        if (intent.action == "again") {
+            RestTimer.again(context, intent.getStringExtra("owner"), intent.getStringExtra("exercise"))
             return
         }
         val expected = intent.getLongExtra("deadline", 0)

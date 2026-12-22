@@ -32,6 +32,10 @@ class SchedaViewModel(
     private val _weightSessions = MutableLiveData<Map<String, List<WorkoutWeightSession>>>(emptyMap())
     val weightSessions: LiveData<Map<String, List<WorkoutWeightSession>>> = _weightSessions
     val weightSessionsError = MutableLiveData<String?>(null)
+    /** True once single weights and sets have both answered: before that an empty history means nothing. */
+    val weightsLoaded = MutableLiveData(false)
+    private var exerciseDataAnswered = false
+    private var sessionsAnswered = false
     val isLoading = MutableLiveData(true)
     val loadError = MutableLiveData<String?>(null)
 
@@ -62,6 +66,9 @@ class SchedaViewModel(
         _userExerciseData.value = emptyMap()
         _weightSessions.value = emptyMap()
         weightSessionsError.value = null
+        exerciseDataAnswered = false
+        sessionsAnswered = false
+        weightsLoaded.value = false
         var cacheOwner = preferences.getString(CACHED_OWNER_KEY, null)
         // Legacy logout clears these preferences, so an untagged cache belongs to
         // the existing signed-in code. Adopt it once to preserve offline upgrades.
@@ -96,6 +103,7 @@ class SchedaViewModel(
                         val sorted = snapshot.getValue(Scheda::class.java)?.sortedSnapshot()
                         _scheda.value = sorted
                         com.matthew.sportiliapp.nativefeatures.WorkoutSurface.update(context, sorted)
+                        sorted?.let { com.matthew.sportiliapp.nativefeatures.ExerciseNameCache.remember(context, it) }
                         saveSchedaToCache(preferences, sorted)
                         workoutFailed = false
                         loadError.value = null
@@ -418,6 +426,11 @@ class SchedaViewModel(
         return ExerciseDataKey.resolve(name, _userExerciseData.value?.keys.orEmpty())
     }
 
+    private fun markAnswered(sessions: Boolean) {
+        if (sessions) sessionsAnswered = true else exerciseDataAnswered = true
+        if (sessionsAnswered && exerciseDataAnswered) weightsLoaded.value = true
+    }
+
     fun retryWeightSessions() {
         userCode?.let { observeWeightSessions(it) }
     }
@@ -435,9 +448,13 @@ class SchedaViewModel(
                     if (sessions.isEmpty()) null else key to sessions
                 }.toMap()
                 weightSessionsError.value = null
+                markAnswered(sessions = true)
             }
         }, {
-            if (!closed && generation == token) weightSessionsError.value = "Impossibile aggiornare gli allenamenti con serie. Riprova."
+            if (!closed && generation == token) {
+                weightSessionsError.value = "Impossibile aggiornare gli allenamenti con serie. Riprova."
+                markAnswered(sessions = true)
+            }
         })
     }
 
@@ -500,10 +517,12 @@ class SchedaViewModel(
                     if (hasContent) key to value else null
                 }.toMap()
                 _userExerciseData.value = data
+                markAnswered(sessions = false)
             }
 
             override fun onCancelled(error: DatabaseError) {
                 // Ignora l'errore, mantieni i dati in cache
+                if (exerciseDataListener === this) markAnswered(sessions = false)
             }
         }
 

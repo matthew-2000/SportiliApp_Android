@@ -546,7 +546,7 @@ internal fun ProgressMessage(message: String) {
 internal fun WeightEntrySheet(
     title: String, weightInput: String, canManage: Boolean, isSaving: Boolean, errorMessage: String?,
     onWeightChange: (String) -> Unit, dateLabel: String, dateValue: String,
-    onCancel: () -> Unit, onConfirm: () -> Unit, lastWeight: Double? = null
+    onCancel: () -> Unit, onConfirm: () -> Unit
 ) {
     val focusManager = LocalFocusManager.current
     val focusRequester = remember { FocusRequester() }
@@ -559,11 +559,6 @@ internal fun WeightEntrySheet(
             Button(onClick = onConfirm, enabled = canManage && !isSaving, modifier = Modifier.weight(1f)) { Text("Salva") }
         }
         if (isSaving) { ProgressMessage("Salvataggio peso…") }
-        lastWeight?.let { weight ->
-            TextButton(onClick = { onWeightChange(editingString(weight)) }, enabled = !isSaving && canManage) {
-                Text("Usa l'ultimo peso (${formatWeight(weight)} kg)")
-            }
-        }
         OutlinedTextField(value = weightInput, onValueChange = onWeightChange, label = { Text("Peso (kg)") },
             singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal, imeAction = ImeAction.Done),
             keyboardActions = KeyboardActions(onDone = {

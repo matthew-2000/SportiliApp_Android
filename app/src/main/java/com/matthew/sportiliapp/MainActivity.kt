@@ -26,7 +26,14 @@ private sealed interface StartupUiState {
 }
 
 class MainActivity : ComponentActivity() {
-    companion object { val widgetRequest = kotlinx.coroutines.flow.MutableStateFlow<IntentRequest?>(null) }
+    companion object {
+        val widgetRequest = kotlinx.coroutines.flow.MutableStateFlow<IntentRequest?>(null)
+
+        /** Opens [day] from the widget or the workout notification; ignored when the user has changed since. */
+        fun dayIntent(c: Context, day: String?): android.content.Intent = android.content.Intent(c, MainActivity::class.java)
+            .putExtra("workout_day", day).putExtra("workout_widget", true)
+            .putExtra("workout_session", com.matthew.sportiliapp.nativefeatures.WorkoutSurface.session(c))
+    }
     data class IntentRequest(val day: String?, val session: String?, val token: Long = System.nanoTime())
     private fun receiveWidget(intent: android.content.Intent) {
         if (intent.getBooleanExtra("workout_widget", false)) widgetRequest.value = IntentRequest(intent.getStringExtra("workout_day"), intent.getStringExtra("workout_session"))

@@ -35,7 +35,7 @@ class WeightSessionUiTest {
             }
         }
     }
-    private fun reuse() { compose.onNodeWithText("Usa gli ultimi pesi").performScrollTo().performClick() }
+    private fun reuse() { compose.onNodeWithText("Usa i pesi dell’ultima volta").performScrollTo().performClick() }
     private fun screenshot(name: String) {
         compose.waitForIdle()
         val instrumentation = androidx.test.platform.app.InstrumentationRegistry.getInstrumentation()
@@ -53,7 +53,7 @@ class WeightSessionUiTest {
         assertTrue(writes.isEmpty())
         screenshot("weight-series-editor")
         compose.onNodeWithContentDescription("Peso (kg) serie 1").assertTextContains("30")
-        compose.onNodeWithContentDescription("Peso (kg) serie 4").performScrollTo().assertTextContains("45.0")
+        compose.onNodeWithContentDescription("Peso (kg) serie 4").performScrollTo().assertTextContains("45")
         compose.onNodeWithText("Salva pesi").performClick()
         compose.onNodeWithText("Salva pesi").assertIsNotEnabled()
         compose.onNodeWithText("Annulla").assertIsNotEnabled()
@@ -86,6 +86,27 @@ class WeightSessionUiTest {
         assertTrue(writes.isEmpty())
     }
 
+    @Test fun singleWeightAndSetsShareTheSameSheet() {
+        val singles = mutableListOf<Double>()
+        compose.setContent {
+            SportiliAppTheme {
+                WeightSessionEditor(remember { WeightSessionEditorContext("panca", "Panca", reps) }, listOf(previous),
+                    onDismiss = {}, single = SingleWeightEntry(40.0) { weight, _, error -> singles += weight; error("Riprova più tardi") },
+                    onSave = { value, _, _ -> writes += value })
+            }
+        }
+        compose.onNodeWithText("Usa ultimo peso · 40 kg").performClick()
+        compose.onNodeWithContentDescription("Aggiungi 2,5 kg").performClick()
+        compose.onNodeWithText("Salva").performClick()
+        compose.runOnIdle { assertEquals(listOf(42.5), singles) }
+        compose.onNodeWithText("Riprova più tardi").assertExists()
+        compose.onNodeWithText("Pesi per serie").performClick()
+        compose.onNodeWithText("Riprova più tardi").assertDoesNotExist()
+        reuse()
+        compose.onNodeWithText("Salva pesi").performClick()
+        compose.runOnIdle { assertEquals(previous.sets, writes.single().sets) }
+    }
+
     @Test fun editingKeepsSessionIdAndOriginalTimestamp() {
         editor(session = previous)
         compose.onNodeWithContentDescription("Peso (kg) serie 1").performScrollTo().performTextReplacement("32,5")
@@ -100,7 +121,7 @@ class WeightSessionUiTest {
 
     @Test fun noAutomaticReuseWhenRepetitionsDiffer() {
         editor(sessions = listOf(previous.copy(sets = listOf(WorkoutWeightSet(10, 80.0)))))
-        compose.onNodeWithText("Usa gli ultimi pesi").assertDoesNotExist()
+        compose.onNodeWithText("Usa i pesi dell’ultima volta").assertDoesNotExist()
         compose.onNodeWithText("Salva pesi").performClick()
         assertTrue(writes.isEmpty())
     }
