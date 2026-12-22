@@ -8,9 +8,14 @@
     <color name="widget_pill_background">#FFE2B8</color>
     <color name="widget_pill_foreground">#633B00</color>
     <color name="widget_accent_surface">#F2E5DA</color>
+    <color name="widget_progress_fill">#FF8A00</color>
     <dimen name="widget_corner_radius">24dp</dimen>
     <string name="widget_brand">SportiliApp</string>
     <string name="widget_label">Prossimo allenamento</string>
+    <string name="widget_label_active">Allenamento in corso</string>
+    <string name="widget_label_done">Allenamento completato</string>
+    <string name="widget_continue">Continua</string>
+    <string name="widget_finish">Concludi</string>
     <string name="widget_empty_title">La tua scheda</string>
     <string name="widget_empty_detail">Scegli un giorno nell’app</string>
     <string name="widget_open">Apri</string>

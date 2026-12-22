@@ -81,3 +81,12 @@ val ChevronDownIcon: ImageVector = strokeIcon("ChevronDown", "M6 9l6 6 6-6")
 val BellLineIcon: ImageVector = strokeIcon("Bell", "M6 16V11a6 6 0 0 1 12 0v5l2 2H4z", "M10 20a2 2 0 0 0 4 0")
 val PlayIcon: ImageVector = strokeIcon("Play", "M8 5v14l11-7z")
 val CheckLineIcon: ImageVector = strokeIcon("Check", "M5 12.5l4.5 4.5L19 7.5", width = 2.6f)
+
+/** Rising line, for Progressi. */
+val TrendIcon: ImageVector = strokeIcon("Trend", "M4 4v16h16", "M8 15l4-5 3 3 5-7", "M16 6h4v4")
+val TrophyIcon: ImageVector = strokeIcon("Trophy", "M8 4h8v6a4 4 0 0 1-8 0z", "M8 6H4.5a3.5 3.5 0 0 0 3.7 4", "M16 6h3.5a3.5 3.5 0 0 1-3.7 4", "M12 14v4M8.5 20h7M10 18h4")
+/** Half-filled circle: a workout completed in part. */
+val HalfCircleIcon: ImageVector = ImageVector.Builder("HalfCircle", 24.dp, 24.dp, 24f, 24f).apply {
+    addPath(addPathNodes("M12 4a8 8 0 1 0 0 16a8 8 0 1 0 0-16z"), stroke = SolidColor(Color.Black), strokeLineWidth = 2.4f)
+    addPath(addPathNodes("M12 4a8 8 0 0 0 0 16z"), fill = SolidColor(Color.Black))
+}.build()

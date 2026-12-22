@@ -2,12 +2,10 @@ package com.matthew.sportiliapp.scheda
 
 import android.content.res.Configuration
 import androidx.activity.compose.BackHandler
-import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.FilledTonalButton
+import com.matthew.sportiliapp.ui.theme.pageTopBarColors
 import com.matthew.sportiliapp.ui.theme.sportiliStatusColors
 import android.widget.Toast
 import androidx.compose.foundation.BorderStroke
@@ -19,7 +17,6 @@ import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -50,7 +47,6 @@ import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.DateRange
 import androidx.compose.material.icons.filled.Delete
-import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.CardDefaults
@@ -99,7 +95,7 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
-import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.semantics.Role
@@ -118,9 +114,10 @@ import coil.compose.AsyncImagePainter
 import coil.compose.rememberAsyncImagePainter
 import com.matthew.sportiliapp.model.SchedaViewModel
 import com.matthew.sportiliapp.model.WeightLogEntry
-import com.matthew.sportiliapp.model.WorkoutWeightSession
 import com.matthew.sportiliapp.model.ExerciseDataKey
 import com.matthew.sportiliapp.model.workoutRepetitions
+import com.matthew.sportiliapp.progressi.weightRecords
+import androidx.compose.runtime.saveable.rememberSaveable
 import com.matthew.sportiliapp.ui.theme.SportiliAppTheme
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -170,50 +167,23 @@ fun EsercizioScreen(
     val groupForTitle = giornoForTitle?.gruppiMuscolari?.get(gruppoMuscolareId)
     val topBarTitle = esercizio?.name.orEmpty()
 
-    // Logs + Note (synced with current key)
-    var weightLogs by remember { mutableStateOf<List<WeightLogRecord>>(emptyList()) }
+    // Note (synced with current key)
     var noteInput by remember { mutableStateOf("") }
-    var dialogExerciseKey by remember { mutableStateOf(exerciseKey) }
 
     // UI states
-    var weightDialogMode by remember { mutableStateOf<WeightDialogMode>(WeightDialogMode.Hidden) }
-    var weightInput by remember { mutableStateOf("") }
     var sessionEditor by remember { mutableStateOf<WeightSessionEditorContext?>(null) }
     var showTimerSheet by remember { mutableStateOf(false) }
     var showNotesSheet by remember { mutableStateOf(false) }
     var isImageFullScreen by remember { mutableStateOf(false) }
-    var pendingDeletionRecord by remember { mutableStateOf<WeightLogRecord?>(null) }
-    var alertMessage by remember { mutableStateOf<String?>(null) }
-    var isWeightSaving by remember { mutableStateOf(false) }
-    var weightInputError by remember { mutableStateOf<String?>(null) }
     var isNoteSaving by remember { mutableStateOf(false) }
     var noteError by remember { mutableStateOf<String?>(null) }
     var confirmsDiscard by remember { mutableStateOf(false) }
     var lastSyncedNote by remember { mutableStateOf("") }
     var lastSyncedKey by remember { mutableStateOf("") }
 
-    val sheetDateFormatter = remember { SimpleDateFormat("dd MMM yyyy", Locale.getDefault()) }
     val summaryDateFormatter = remember { SimpleDateFormat("dd MMM yyyy HH:mm", Locale.getDefault()) }
 
-    LaunchedEffect(exerciseKey) {
-        // reset transients when switching exercise variation
-        pendingDeletionRecord = null
-        weightDialogMode = WeightDialogMode.Hidden
-        weightInput = ""
-        weightInputError = null
-        isWeightSaving = false
-        dialogExerciseKey = exerciseKey
-    }
     LaunchedEffect(currentPartName) { sessionEditor = null }
-
-    LaunchedEffect(exerciseKey, currentData?.weightLogs) {
-        val logs = currentData?.weightLogs?.mapNotNull { (id, entry) ->
-            val w = entry.weight
-            val ts = entry.timestamp
-            if (w != null && ts != null) WeightLogRecord(id, w, ts) else null
-        }?.sortedBy { it.timestamp } ?: emptyList()
-        weightLogs = logs
-    }
 
     LaunchedEffect(exerciseKey, currentData?.noteUtente) {
         val remote = currentData?.noteUtente ?: ""
@@ -224,12 +194,12 @@ fun EsercizioScreen(
         }
     }
 
-    val sortedLogs = remember(weightLogs) { weightLogs.sortedBy { it.timestamp } }
-    val recentLogs = remember(sortedLogs) { sortedLogs.takeLast(10) }
+    val sortedLogs = remember(currentData) { weightRecords(currentData) }
     val sessions = allSessions[sessionKey].orEmpty()
-    val history = (sortedLogs.map { WeightHistoryEntry(single = it) } + sessions.map { WeightHistoryEntry(session = it) })
-        .sortedWith(compareByDescending<WeightHistoryEntry> { it.timestamp }.thenByDescending { it.id })
-    val prescribedReps = if (exerciseParts.size == 1) workoutRepetitions(esercizio?.serie.orEmpty()) else emptyList()
+    val currentSerie = esercizio?.serie.orEmpty().let { serie ->
+        if (exerciseParts.size > 1) partSerie(serie, exerciseParts.size, selectedPartIndex) ?: serie else serie
+    }
+    val prescribedReps = workoutRepetitions(currentSerie)
     val savedNote = currentData?.noteUtente ?: ""
     val isNoteDirty = noteInput != savedNote
     val closeNotes = {
@@ -238,45 +208,26 @@ fun EsercizioScreen(
             else showNotesSheet = false
         }
     }
-    val openWeightEntrySheet = {
-        dialogExerciseKey = exerciseKey
-        weightDialogMode = WeightDialogMode.Create
-        weightInput = ""
-        weightInputError = null
-    }
-
-    // Full-screen progress view lives here so it shares the editing dialogs below.
-    var showProgress by remember { mutableStateOf(false) }
-    var pendingSessionDeletion by remember { mutableStateOf<WorkoutWeightSession?>(null) }
-    var historyAction by remember { mutableStateOf<WeightHistoryEntry?>(null) }
-    var showMoreMenu by remember { mutableStateOf(false) }
-    LaunchedEffect(exerciseKey) { showProgress = false }
+    var showProgress by rememberSaveable { mutableStateOf(false) }
     BackHandler(enabled = showProgress) { showProgress = false }
-    val openSessionEditor: () -> Unit = { sessionEditor = WeightSessionEditorContext(sessionKey, currentPartName, prescribedReps) }
-    val openPrimaryEntry: () -> Unit = { if (prescribedReps.isEmpty()) { openWeightEntrySheet() } else { openSessionEditor() } }
-    val openSecondaryEntry: () -> Unit = {
-        if (prescribedReps.isEmpty()) {
-            sessionEditor = WeightSessionEditorContext(sessionKey, currentPartName, emptyList())
-        } else {
-            openWeightEntrySheet()
-        }
-    }
     val maxPoints = remember(sessions, sortedLogs) { progressPoints(sessions, sortedLogs, ProgressMetric.MAX) }
-    val best = maxPoints.maxOfOrNull { it.value }
     val lastMax = maxPoints.lastOrNull()?.value
 
+    if (showProgress && canManageData) {
+        ExerciseProgressScreen(currentPartName, sessionKey, exerciseKey, viewModel, writes, onBack = { showProgress = false })
+        return
+    }
+
+    val scroll = TopAppBarDefaults.pinnedScrollBehavior()
     Scaffold(
+        modifier = Modifier.nestedScroll(scroll.nestedScrollConnection),
         contentWindowInsets = WindowInsets(0, 0, 0, 0),
         topBar = {
             TopAppBar(
-                expandedHeight = if (showProgress) (64 * LocalDensity.current.fontScale.coerceAtLeast(1f)).dp
-                    else TopAppBarDefaults.TopAppBarExpandedHeight,
+                colors = pageTopBarColors(),
+                scrollBehavior = scroll,
                 title = {
-                    if (showProgress) Column {
-                        Text("Progressi", maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        Text(currentPartName, style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    } else Column {
+                    Column {
                         Text(text = topBarTitle, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         giornoForTitle?.name?.let {
                             Text(it, style = MaterialTheme.typography.bodySmall,
@@ -286,31 +237,14 @@ fun EsercizioScreen(
                 },
                 windowInsets = WindowInsets(0, 0, 0, 0),
                 navigationIcon = {
-                    IconButton(onClick = { if (showProgress) showProgress = false else navController.popBackStack() }) {
+                    IconButton(onClick = { navController.popBackStack() }) {
                         Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Indietro")
-                    }
-                },
-                actions = {
-                    if (esercizio != null && canManageData) {
-                        Box {
-                            IconButton(onClick = { showMoreMenu = true }) {
-                                Icon(Icons.Filled.MoreVert, contentDescription = "Altre azioni")
-                            }
-                            DropdownMenu(expanded = showMoreMenu, onDismissRequest = { showMoreMenu = false }) {
-                                DropdownMenuItem(
-                                    text = { Text(if (prescribedReps.isEmpty()) "Registra pesi per serie" else "Registra un peso singolo") },
-                                    onClick = { showMoreMenu = false; openSecondaryEntry() })
-                                if (!showProgress && history.isNotEmpty()) DropdownMenuItem(
-                                    text = { Text("Tutti i pesi e lo storico") },
-                                    onClick = { showMoreMenu = false; showProgress = true })
-                            }
-                        }
                     }
                 }
             )
         },
         bottomBar = {
-            if (esercizio != null && !showProgress) {
+            if (esercizio != null) {
                 Surface(color = MaterialTheme.colorScheme.background, tonalElevation = 0.dp) {
                     Column {
                         HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
@@ -330,13 +264,13 @@ fun EsercizioScreen(
                                 Text(restLabel(esercizio.riposo) ?: "Recupero", fontWeight = FontWeight.Bold)
                             }
                             Button(
-                                onClick = openPrimaryEntry,
+                                onClick = { sessionEditor = WeightSessionEditorContext(sessionKey, currentPartName, prescribedReps) },
                                 enabled = canManageData,
                                 modifier = Modifier.weight(1f).heightIn(min = 52.dp)
                             ) {
                                 Icon(Icons.Filled.Add, contentDescription = null)
                                 Spacer(Modifier.width(8.dp))
-                                Text(if (prescribedReps.isEmpty()) "Registra peso" else "Registra pesi", fontWeight = FontWeight.Bold)
+                                Text("Registra peso", fontWeight = FontWeight.Bold)
                             }
                         }
                     }
@@ -350,44 +284,6 @@ fun EsercizioScreen(
 
             val imageUrl = exerciseImageUrl(currentPartName)
 
-            if (showProgress) {
-                LazyColumn(
-                    modifier = Modifier.fillMaxSize().padding(padding),
-                    contentPadding = PaddingValues(16.dp),
-                    verticalArrangement = Arrangement.spacedBy(14.dp)
-                ) {
-                    item { Column(verticalArrangement = Arrangement.spacedBy(14.dp)) { ProgressChartCard(sessions, sortedLogs) } }
-                    item {
-                        OutlinedCard {
-                            FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                                Text("Storico", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-                                Text("Tocca per modificare", style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant)
-                            }
-                            if (history.isEmpty()) {
-                                Text("Nessun peso registrato.", style = MaterialTheme.typography.bodyMedium)
-                            }
-                            history.forEachIndexed { index, entry ->
-                                if (index > 0) HorizontalDivider(color = MaterialTheme.colorScheme.surfaceVariant)
-                                val session = entry.session
-                                val value = session?.sets?.maxOf { it.weight } ?: entry.single!!.weight
-                                val older = history.drop(index + 1).firstOrNull()
-                                val olderValue = older?.let { it.session?.sets?.maxOf { s -> s.weight } ?: it.single?.weight }
-                                HistoryRow(
-                                    timestamp = entry.timestamp,
-                                    title = "${formatWeight(value)} kg",
-                                    detail = session?.let { s -> s.sets.joinToString(" · ") { it.reps.toString() } + " rip." } ?: "Peso singolo",
-                                    delta = olderValue?.let { value - it },
-                                    isRecord = best != null && value >= best && history.count { h ->
-                                        (h.session?.sets?.maxOf { it.weight } ?: h.single?.weight) == best } == 1,
-                                    onClick = { if (canManageData) { historyAction = entry } }
-                                )
-                            }
-                        }
-                    }
-                }
-            } else
             LazyColumn(
                 modifier = Modifier
                     .fillMaxSize()
@@ -417,7 +313,7 @@ fun EsercizioScreen(
                     }
                     item { ExerciseTitleBlock(title = currentPartName, subtitle = null) }
                 }
-                item { PrescriptionTiles(serie = ex.serie, riposo = ex.riposo, lastMax = lastMax) }
+                item { PrescriptionTiles(serie = currentSerie, riposo = ex.riposo, lastMax = lastMax) }
 
                 item {
                     val last = remember(sessions) { lastTimeRows(sessions) }
@@ -565,134 +461,13 @@ fun EsercizioScreen(
                 key(editor.id) {
                     WeightSessionEditor(editor, allSessions[editor.key].orEmpty(),
                         onDismiss = { sessionEditor = null },
-                        onSave = { session, success, failure -> viewModel.saveWeightSession(editor.key, session, success, failure) })
-                }
-            }
-
-            if (weightDialogMode != WeightDialogMode.Hidden) {
-                val currentSaving by rememberUpdatedState(isWeightSaving)
-                val weightSheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true,
-                    confirmValueChange = { !currentSaving || it != SheetValue.Hidden })
-
-                val sheetTitle = when (weightDialogMode) {
-                    WeightDialogMode.Create -> "Registra peso"
-                    is WeightDialogMode.Edit -> "Modifica peso"
-                    WeightDialogMode.Hidden -> ""
-                }
-
-                val dateLabel = when (weightDialogMode) {
-                    is WeightDialogMode.Edit -> "Data della registrazione"
-                    WeightDialogMode.Create -> "Data"
-                    WeightDialogMode.Hidden -> "Data"
-                }
-
-                val dateValue = when (val mode = weightDialogMode) {
-                    is WeightDialogMode.Edit -> sheetDateFormatter.format(Date(mode.record.timestamp))
-                    WeightDialogMode.Create -> sheetDateFormatter.format(Date())
-                    WeightDialogMode.Hidden -> sheetDateFormatter.format(Date())
-                }
-
-                key(isWeightSaving) {
-                    ModalBottomSheet(
-                        onDismissRequest = {
-                            if (!isWeightSaving) {
-                                weightDialogMode = WeightDialogMode.Hidden
-                                weightInput = ""
-                                weightInputError = null
-                            }
+                        single = SingleWeightEntry(sortedLogs.lastOrNull()?.weight) { weight, success, failure ->
+                            writes.addWeight(exerciseKey, weight, { _, _ ->
+                                Toast.makeText(context, "Peso salvato", Toast.LENGTH_SHORT).show()
+                                success()
+                            }, failure)
                         },
-                        properties = ModalBottomSheetProperties(shouldDismissOnBackPress = !isWeightSaving),
-                        sheetState = weightSheetState
-                    ) {
-                        WeightEntrySheet(
-                            title = sheetTitle,
-                            weightInput = weightInput,
-                            canManage = canManageData,
-                            isSaving = isWeightSaving,
-                            errorMessage = weightInputError,
-                            onWeightChange = {
-                                weightInput = it
-                                weightInputError = null
-                            },
-                            dateLabel = dateLabel,
-                            dateValue = dateValue,
-                            lastWeight = if (weightDialogMode == WeightDialogMode.Create) sortedLogs.lastOrNull()?.weight else null,
-                            onCancel = {
-                                weightDialogMode = WeightDialogMode.Hidden
-                                weightInput = ""
-                                weightInputError = null
-                            },
-                            onConfirm = {
-                                if (isWeightSaving) return@WeightEntrySheet
-                                val parsed = parsedWeightInput(weightInput)
-                                if (parsed == null) {
-                                    weightInputError = "Inserisci un numero maggiore di zero."
-                                    return@WeightEntrySheet
-                                }
-                                if (dialogExerciseKey.isEmpty()) {
-                                    weightInputError = "Impossibile identificare l'esercizio."
-                                    return@WeightEntrySheet
-                                }
-                                weightInputError = null
-                                isWeightSaving = true
-
-                                when (val mode = weightDialogMode) {
-                                    WeightDialogMode.Create -> {
-                                        writes.addWeight(
-                                            dialogExerciseKey,
-                                            parsed,
-                                            { _, entry ->
-                                                val w = entry.weight
-                                                val ts = entry.timestamp
-                                                if (w != null && ts != null) {
-                                                    isWeightSaving = false
-                                                    Toast.makeText(context, "Peso salvato", Toast.LENGTH_SHORT).show()
-                                                    weightDialogMode = WeightDialogMode.Hidden
-                                                    weightInput = ""
-                                                } else {
-                                                    isWeightSaving = false
-                                                    weightInputError = "Errore nel salvataggio del peso. Riprova."
-                                                }
-                                            },
-                                            { err ->
-                                                isWeightSaving = false
-                                                weightInputError = err
-                                            }
-                                        )
-                                    }
-
-                                    is WeightDialogMode.Edit -> {
-                                        val record = mode.record
-                                        writes.updateWeight(
-                                            dialogExerciseKey,
-                                            record.id,
-                                            parsed,
-                                            { entry ->
-                                                val w = entry.weight
-                                                val ts = entry.timestamp
-                                                if (w != null && ts != null) {
-                                                    isWeightSaving = false
-                                                    Toast.makeText(context, "Peso aggiornato", Toast.LENGTH_SHORT).show()
-                                                    weightDialogMode = WeightDialogMode.Hidden
-                                                    weightInput = ""
-                                                } else {
-                                                    isWeightSaving = false
-                                                    weightInputError = "Errore nell'aggiornamento del peso. Riprova."
-                                                }
-                                            },
-                                            { err ->
-                                                isWeightSaving = false
-                                                weightInputError = err
-                                            }
-                                        )
-                                    }
-
-                                    WeightDialogMode.Hidden -> Unit
-                                }
-                            }
-                        )
-                    }
-
+                        onSave = { session, success, failure -> viewModel.saveWeightSession(editor.key, session, success, failure) })
                 }
             }
 
@@ -707,97 +482,6 @@ fun EsercizioScreen(
                     dismissButton = { TextButton(onClick = { confirmsDiscard = false }) { Text("Continua a modificare") } })
             }
 
-            historyAction?.let { entry ->
-                val session = entry.session
-                AlertDialog(
-                    onDismissRequest = { historyAction = null },
-                    title = { Text(sessionDate(entry.timestamp)) },
-                    text = {
-                        Text(session?.sets?.joinToString("\n") { "${it.reps} rip. × ${formatWeight(it.weight)} kg" }
-                            ?: "Peso singolo: ${formatWeight(entry.single!!.weight)} kg")
-                    },
-                    confirmButton = {
-                        TextButton(onClick = {
-                            historyAction = null
-                            if (session != null) {
-                                sessionEditor = WeightSessionEditorContext(sessionKey, currentPartName, emptyList(), session)
-                            } else {
-                                val record = entry.single!!
-                                dialogExerciseKey = exerciseKey
-                                weightDialogMode = WeightDialogMode.Edit(record)
-                                weightInput = editingString(record.weight)
-                            }
-                        }) { Text("Modifica") }
-                    },
-                    dismissButton = {
-                        TextButton(onClick = {
-                            historyAction = null
-                            if (session != null) { pendingSessionDeletion = session } else { pendingDeletionRecord = entry.single }
-                        }) { Text("Elimina", color = MaterialTheme.colorScheme.error) }
-                    }
-                )
-            }
-
-            pendingSessionDeletion?.let { session ->
-                AlertDialog(
-                    onDismissRequest = { pendingSessionDeletion = null },
-                    title = { Text("Eliminare questa registrazione di pesi?") },
-                    text = { Text(sessionDate(session.timestamp)) },
-                    confirmButton = {
-                        Button(onClick = {
-                            pendingSessionDeletion = null
-                            viewModel.deleteWeightSession(sessionKey, session.id,
-                                { Toast.makeText(context, "Pesi eliminati", Toast.LENGTH_SHORT).show() },
-                                { message -> alertMessage = message })
-                        }) { Text("Elimina pesi") }
-                    },
-                    dismissButton = { TextButton(onClick = { pendingSessionDeletion = null }) { Text("Annulla") } }
-                )
-            }
-
-            pendingDeletionRecord?.let { record ->
-                AlertDialog(
-                    onDismissRequest = { pendingDeletionRecord = null },
-                    title = { Text("Elimina peso") },
-                    text = {
-                        Text(
-                            "Vuoi eliminare il peso registrato il ${
-                                summaryDateFormatter.format(Date(record.timestamp))
-                            }?"
-                        )
-                    },
-                    confirmButton = {
-                        Button(
-                            onClick = {
-                                if (exerciseKey.isEmpty()) {
-                                    Toast.makeText(context, "Impossibile identificare l'esercizio", Toast.LENGTH_SHORT).show()
-                                } else {
-                                    viewModel.deleteWeightEntry(
-                                        exerciseKey,
-                                        record.id,
-                                        onSuccess = {
-                                            Toast.makeText(context, "Peso eliminato", Toast.LENGTH_SHORT).show()
-                                            pendingDeletionRecord = null
-                                        },
-                                        onFailure = { err ->
-                                            if (err.contains("Connessione internet assente")) {
-                                                alertMessage = err
-                                            } else {
-                                                Toast.makeText(context, "Errore: $err", Toast.LENGTH_SHORT).show()
-                                            }
-                                        }
-                                    )
-                                }
-                            }
-                        ) { Text("Elimina") }
-                    },
-                    dismissButton = {
-                        TextButton(onClick = { pendingDeletionRecord = null }) {
-                            Text("Annulla")
-                        }
-                    }
-                )
-            }
         } else {
             Box(
                 modifier = Modifier
@@ -830,16 +514,5 @@ fun EsercizioScreen(
                 }
             }
         }
-    }
-
-    alertMessage?.let { message ->
-        AlertDialog(
-            onDismissRequest = { alertMessage = null },
-            title = { Text("Connessione assente") },
-            text = { Text(message) },
-            confirmButton = {
-                TextButton(onClick = { alertMessage = null }) { Text("OK") }
-            }
-        )
     }
 }

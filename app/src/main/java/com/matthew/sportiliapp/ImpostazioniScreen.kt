@@ -21,7 +21,6 @@ import androidx.compose.material3.Surface
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.semantics.Role
@@ -29,10 +28,12 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.sp
+import com.matthew.sportiliapp.ui.theme.pageTopBarColors
 import com.matthew.sportiliapp.ui.theme.BrandAccent
 import com.matthew.sportiliapp.ui.theme.CopyIcon
 import com.matthew.sportiliapp.ui.theme.FlagIcon
 import com.matthew.sportiliapp.ui.theme.OnBrandAccent
+import com.matthew.sportiliapp.ui.theme.heroColors
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
@@ -168,6 +169,7 @@ internal fun ImpostazioniContent(
         contentWindowInsets = WindowInsets(0, 0, 0, 0),
         topBar = {
             TopAppBar(
+                colors = pageTopBarColors(),
                 title = { Text(text = "Impostazioni", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold) },
                 windowInsets = WindowInsets(0, 0, 0, 0)
             )
@@ -347,10 +349,7 @@ private fun SettingsRow(
 
 @Composable
 private fun ProfileCard(name: String?, code: String?, workoutUntil: String?, onCopy: (String) -> Unit) {
-    val dark = MaterialTheme.colorScheme.background.luminance() < 0.5f
-    val container = if (dark) MaterialTheme.colorScheme.surfaceContainerHigh else Color(0xFF211A15)
-    val onContainer = if (dark) MaterialTheme.colorScheme.onSurface else Color.White
-    val muted = if (dark) MaterialTheme.colorScheme.onSurfaceVariant else Color(0xFFD8C3B3)
+    val (container, onContainer, muted) = MaterialTheme.heroColors
     val initials = name.orEmpty().split(" ").filter { it.isNotBlank() }.take(2).joinToString("") { it.take(1).uppercase() }
     Surface(shape = RoundedCornerShape(24.dp), color = container, contentColor = onContainer) {
         Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {

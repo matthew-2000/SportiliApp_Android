@@ -49,6 +49,7 @@ import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.stateDescription
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.matthew.sportiliapp.ui.theme.pageTopBarColors
 import com.matthew.sportiliapp.model.Avviso
 import com.matthew.sportiliapp.newadmin.di.ManualInjection
 import com.matthew.sportiliapp.ui.theme.SportiliAppTheme
@@ -90,13 +91,13 @@ internal fun AvvisiContent(
         contentWindowInsets = WindowInsets(0, 0, 0, 0),
         topBar = {
             Column {
-                TopAppBar(title = { }, windowInsets = WindowInsets(0, 0, 0, 0))
-                Column(Modifier.padding(start = 16.dp, end = 16.dp, bottom = 12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    if (newCount > 0) Text(if (newCount == 1) "1 nuovo" else "$newCount nuovi",
-                        style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    Text("Avvisi", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold,
-                        modifier = Modifier.semantics { heading() })
-                }
+                TopAppBar(
+                    title = { Text("Avvisi", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold,
+                        modifier = Modifier.semantics { heading() }) },
+                    colors = pageTopBarColors(), windowInsets = WindowInsets(0, 0, 0, 0))
+                if (newCount > 0) Text(if (newCount == 1) "1 nuovo" else "$newCount nuovi",
+                    modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 12.dp),
+                    style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
     ) { padding ->

@@ -36,6 +36,7 @@ class WorkoutWeightSessionTest {
     @Test fun prescriptionsAreRecognizedConservatively() {
         assertEquals(listOf(12, 10, 8, 6), workoutRepetitions("12 - 10 - 8 - 6"))
         assertEquals(listOf(10, 10, 10, 10), workoutRepetitions("4 × 10"))
+        assertEquals(listOf(12, 10, 8), workoutRepetitions("12/10/8"))
         for (text in listOf("", "3x10 + 3x12", "12-10-8 a cedimento", "3x0", "21x10", "12-999999999999999999999999-8", "4x999999999999999999999999", "12-0-8")) {
             assertTrue(text, workoutRepetitions(text).isEmpty())
         }

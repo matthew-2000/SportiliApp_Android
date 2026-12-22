@@ -11,10 +11,15 @@ class BottomNavigationRouteTest {
             assertEquals("scheda", bottomNavigationRoute(route))
         }
     }
+    @Test fun progressDetailsSelectProgressi() {
+        for (route in listOf("progressi", "progressi/allenamenti", "progressi/esercizio/{key}")) {
+            assertEquals("progressi", bottomNavigationRoute(route))
+        }
+    }
     @Test fun otherSectionsAndUnknownRoutesStayIndependent() {
         assertEquals("avvisi", bottomNavigationRoute("avvisi"))
         assertEquals("impostazioni", bottomNavigationRoute("impostazioni"))
-        for (route in listOf(null, "giornoExtra", "esercizioAltro", "login")) {
+        for (route in listOf(null, "progressiExtra", "giornoExtra", "esercizioAltro", "login")) {
             assertNull(bottomNavigationRoute(route))
         }
     }

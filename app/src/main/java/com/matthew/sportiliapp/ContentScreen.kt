@@ -5,12 +5,22 @@ import android.util.Log
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.ExperimentalAnimationApi
+import androidx.compose.animation.AnimatedContentTransitionScope
+import androidx.compose.animation.AnimatedContentTransitionScope.SlideDirection.Companion.End
+import androidx.compose.animation.AnimatedContentTransitionScope.SlideDirection.Companion.Start
+import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
+import androidx.navigation.NavBackStackEntry
+import com.matthew.sportiliapp.model.ExerciseDataKey
+import com.matthew.sportiliapp.nativefeatures.ExerciseNameCache
+import com.matthew.sportiliapp.progressi.ProgressScreen
+import com.matthew.sportiliapp.progressi.WorkoutHistoryScreen
+import com.matthew.sportiliapp.progressi.exerciseDisplayName
+import com.matthew.sportiliapp.progressi.ownHistory
+import com.matthew.sportiliapp.scheda.ExerciseProgressScreen
+import com.matthew.sportiliapp.scheda.RestTimerBar
+import com.matthew.sportiliapp.ui.theme.TrendIcon
 import androidx.compose.animation.fadeOut
-import androidx.compose.animation.slideInHorizontally
-import androidx.compose.animation.slideInVertically
-import androidx.compose.animation.slideOutHorizontally
-import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.layout.*
 import androidx.compose.material.icons.Icons
 import com.matthew.sportiliapp.ui.theme.DumbbellIcon
@@ -53,6 +63,8 @@ import com.matthew.sportiliapp.ui.theme.sportiliStatusColors
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.Density
 import com.matthew.sportiliapp.model.SchedaViewModel
 import com.matthew.sportiliapp.model.SchedaViewModelFactory
 import com.matthew.sportiliapp.model.Esercizio
@@ -172,7 +184,12 @@ internal fun ContentNavigation(
     }
     if (unavailable) androidx.compose.material3.AlertDialog(onDismissRequest = { unavailable = false }, title = { Text("Giorno non disponibile") }, text = { Text("Scegli un giorno dalla scheda aggiornata.") }, confirmButton = { androidx.compose.material3.TextButton(onClick = { unavailable = false }) { Text("Torna alla scheda") } })
     Scaffold(
-        bottomBar = { ContentBottomNavigation(navController2, unreadAlerts) },
+        bottomBar = {
+            Column {
+                RestTimerBar()
+                ContentBottomNavigation(navController2, unreadAlerts)
+            }
+        },
         content = { padding ->
             // NavHost per la navigazione tra le schede
             NavHost(
@@ -180,33 +197,53 @@ internal fun ContentNavigation(
                 startDestination = "scheda",
                 modifier = Modifier
                     .fillMaxSize()
-                    .padding(padding)
+                    .padding(padding),
+                enterTransition = { if (opensDetail()) slideIntoContainer(Start, initialOffset = ::nearby) + fadeIn() else fadeIn(tween(210, 90)) },
+                exitTransition = { if (opensDetail()) slideOutOfContainer(Start, targetOffset = ::nearby) + fadeOut() else fadeOut(tween(90)) },
+                popEnterTransition = { if (closesDetail()) slideIntoContainer(End, initialOffset = ::nearby) + fadeIn() else fadeIn(tween(210, 90)) },
+                popExitTransition = { if (closesDetail()) slideOutOfContainer(End, targetOffset = ::nearby) + fadeOut() else fadeOut(tween(90)) }
             ) {
                 composable("scheda") {
                     overview(navController2)
                 }
+                composable("progressi") {
+                    ProgressScreen(
+                        workoutViewModel,
+                        onOpenExercise = { navController2.navigate("progressi/esercizio/${android.net.Uri.encode(it)}") },
+                        onOpenHistory = { navController2.navigate("progressi/allenamenti") }
+                    )
+                }
+                composable("progressi/allenamenti") {
+                    WorkoutHistoryScreen(ownHistory(workoutViewModel), onBack = { navController2.popBackStack() })
+                }
+                composable("progressi/esercizio/{key}") { entry ->
+                    val key = entry.arguments?.getString("key") ?: return@composable
+                    val data by workoutViewModel.userExerciseData.observeAsState(emptyMap())
+                    val names = remember { ExerciseNameCache.names(context) }
+                    ExerciseProgressScreen(
+                        name = exerciseDisplayName(key, names),
+                        sessionKey = key,
+                        // Same rule as the list: a name seen in a plan can resolve to a legacy key.
+                        exerciseKey = names[key]?.let { ExerciseDataKey.resolve(it, data.keys) } ?: key,
+                        viewModel = workoutViewModel,
+                        actions = exerciseActions ?: remember(workoutViewModel) { ExerciseDetailActions(workoutViewModel) },
+                        onBack = { navController2.popBackStack() }
+                    )
+                }
                 composable("avvisi") {
                     alerts()
                 }
-                composable(
-                    "impostazioni",
-//                    enterTransition = { slideInHorizontally(initialOffsetX = { it }) + fadeIn() },
-//                    exitTransition = { slideOutHorizontally(targetOffsetX = { it }) + fadeOut() }
-                ) {
+                composable("impostazioni") {
                     settings()
                 }
                 composable(
-                    "giorno/{giornoId}",
-                    enterTransition = { slideInHorizontally(initialOffsetX = { it }) + fadeIn() },
-                    exitTransition = { slideOutHorizontally(targetOffsetX = { it }) + fadeOut() }
+                    "giorno/{giornoId}"
                 ) { backStackEntry ->
                     val giornoId = backStackEntry.arguments?.getString("giornoId") ?: return@composable
                     GiornoScreen(navController = navController2, giornoId = giornoId, viewModel = workoutViewModel)
                 }
                 composable(
-                    "esercizio/{giornoId}/{gruppoMuscolareId}/{esercizioId}",
-                    enterTransition = { slideInHorizontally(initialOffsetX = { it }) + fadeIn() },
-                    exitTransition = { slideOutHorizontally(targetOffsetX = { it }) + fadeOut() }
+                    "esercizio/{giornoId}/{gruppoMuscolareId}/{esercizioId}"
                 ) { backStackEntry ->
                     val giornoId = backStackEntry.arguments?.getString("giornoId") ?: return@composable
                     val gruppoMuscolareId = backStackEntry.arguments?.getString("gruppoMuscolareId") ?: return@composable
@@ -228,12 +265,32 @@ internal fun ContentNavigation(
 }
 
 
+private typealias NavTransition = AnimatedContentTransitionScope<NavBackStackEntry>
+
+private val detailRoutes = listOf("giorno/", "esercizio/", "progressi/")
+private fun NavBackStackEntry.isDetail() = detailRoutes.any { destination.route.orEmpty().startsWith(it) }
+
+/** Going deeper in the same tab slides; changing tab only fades. */
+private fun NavTransition.opensDetail() = targetState.isDetail() && sameTab()
+private fun NavTransition.closesDetail() = initialState.isDetail() && sameTab()
+private fun NavTransition.sameTab() =
+    bottomNavigationRoute(initialState.destination.route) == bottomNavigationRoute(targetState.destination.route)
+private fun nearby(fullOffset: Int) = fullOffset / 8
+
+/** Switches tab, keeping the state of the one being left. */
+internal fun NavController.openTab(route: String) = navigate(route) {
+    popUpTo(graph.startDestinationId) { saveState = true }
+    restoreState = true
+    launchSingleTop = true
+}
+
 data class BottomNavItem(val title: String, val icon: ImageVector, val route: String)
 
 /** Detail routes belong to Scheda; match route segments rather than arbitrary prefixes. */
 internal fun bottomNavigationRoute(currentRoute: String?): String? =
     when (currentRoute?.substringBefore('/')) {
         "scheda", "giorno", "esercizio" -> "scheda"
+        "progressi" -> "progressi"
         "avvisi" -> "avvisi"
         "impostazioni" -> "impostazioni"
         else -> null
@@ -243,10 +300,14 @@ internal fun bottomNavigationRoute(currentRoute: String?): String? =
 internal fun ContentBottomNavigation(navController: NavHostController, unreadAlerts: Int = 0) {
     val items = listOf(
         BottomNavItem("Scheda", DumbbellIcon, "scheda"),
+        BottomNavItem("Progressi", TrendIcon, "progressi"),
         BottomNavItem("Avvisi", Icons.Filled.Notifications, "avvisi"),
         BottomNavItem("Impostazioni", Icons.Filled.Settings, "impostazioni")
     )
     val entry by navController.currentBackStackEntryAsState()
+    // Four labels don't fit on one line above this text size; the icons and TalkBack still say it all.
+    val density = LocalDensity.current
+    val labelDensity = Density(density.density, density.fontScale.coerceAtMost(1.05f))
     NavigationBar {
         items.forEach { item ->
             NavigationBarItem(
@@ -264,7 +325,11 @@ internal fun ContentBottomNavigation(navController: NavHostController, unreadAle
                         stateDescription = if (unreadAlerts == 1) "1 avviso nuovo" else "$unreadAlerts avvisi nuovi"
                     }
                 } else Modifier,
-                label = { Text(item.title, style = MaterialTheme.typography.labelSmall, textAlign = TextAlign.Center) },
+                label = {
+                    CompositionLocalProvider(LocalDensity provides labelDensity) {
+                        Text(item.title, style = MaterialTheme.typography.labelSmall, textAlign = TextAlign.Center, maxLines = 1)
+                    }
+                },
                 selected = bottomNavigationRoute(entry?.destination?.route) == item.route,
                 colors = NavigationBarItemDefaults.colors(
                     selectedIconColor = MaterialTheme.sportiliStatusColors.onWarningContainer,
@@ -272,11 +337,7 @@ internal fun ContentBottomNavigation(navController: NavHostController, unreadAle
                     indicatorColor = MaterialTheme.sportiliStatusColors.warningContainer
                 ),
                 onClick = {
-                    navController.navigate(item.route) {
-                        popUpTo(navController.graph.startDestinationId) { saveState = true }
-                        restoreState = true
-                        launchSingleTop = true
-                    }
+                    navController.openTab(item.route)
                 }
             )
         }

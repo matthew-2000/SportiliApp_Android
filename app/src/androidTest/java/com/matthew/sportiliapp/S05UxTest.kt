@@ -35,10 +35,10 @@ class S05UxTest {
         compose.runOnUiThread { assertTrue(compose.activity.writeKeys.isEmpty()) }
         inputWeight("47,5"); outcome("failure"); compose.onNodeWithText("Salva").performClick()
         compose.onNodeWithText("Salvataggio non riuscito. Riprova.").assertExists()
-        compose.onNodeWithText("47,5").assertExists()
+        compose.onNode(hasSetTextAction() and hasText("47,5")).assertExists()
         outcome("success"); compose.onNodeWithText("Salva").performClick()
         compose.waitForIdle()
-        compose.onAllNodesWithText("47.5 kg")[0].assertExists()
+        compose.onAllNodesWithText("47,5", substring = true)[0].assertExists()
         weight(); inputWeight("50.25"); compose.onNodeWithText("Salva").performClick()
         compose.runOnUiThread { assertEquals(50.25, compose.activity.fixtureModel.userExerciseData.value!!["plank"]!!.weightLogs!!["new-log"]!!.weight!!, 0.0) }
     }
@@ -50,7 +50,7 @@ class S05UxTest {
         compose.onNodeWithText("Peso (kg)").assertIsNotEnabled()
         androidx.test.platform.app.InstrumentationRegistry.getInstrumentation().sendKeyDownUpSync(android.view.KeyEvent.KEYCODE_BACK); compose.waitForIdle(); compose.onNodeWithText("Salvataggio peso…").assertExists()
         compose.runOnUiThread { assertEquals(1, compose.activity.writeKeys.size); compose.activity.failedPending!!() }
-        compose.onNodeWithText("47,5").assertExists()
+        compose.onNode(hasSetTextAction() and hasText("47,5")).assertExists()
         outcome("success"); compose.onNodeWithText("Salva").performClick()
         compose.onNodeWithText("Salvataggio peso…").assertDoesNotExist()
     }
@@ -134,7 +134,7 @@ class S05UxTest {
             configure(count); openProgress()
             compose.onNodeWithText("Storico").assertExists()
             assertEquals(count, compose.onAllNodesWithText("Peso singolo").fetchSemanticsNodes().size)
-            val record = if (count == 1) "20" else if (count == 10) "42.5" else "47.5"
+            val record = if (count == 1) "20" else if (count == 10) "42,5" else "47,5"
             compose.onAllNodesWithText("$record kg", substring = true)[0].assertExists()
             androidx.test.platform.app.InstrumentationRegistry.getInstrumentation().sendKeyDownUpSync(android.view.KeyEvent.KEYCODE_BACK)
             compose.waitForIdle()
@@ -143,10 +143,10 @@ class S05UxTest {
     }
     @Test fun timerKeepsConfiguredDurationAndMissingRestPresets() {
         compose.onNodeWithContentDescription("Apri timer di recupero").performClick()
-        compose.onNodeWithText("di 01:30").assertExists()
+        compose.onNodeWithText("di 1′30″").assertExists()
         configure(noRest = true); compose.onNodeWithContentDescription("Apri timer di recupero").performClick()
         compose.onNodeWithText("Scegli la durata del recupero.").assertExists()
-        compose.onNodeWithText("01:00").performClick(); compose.onNodeWithText("di 01:00").assertExists()
+        compose.onNodeWithText("1′").performClick(); compose.onNodeWithText("di 1′").assertExists()
     }
     @Test fun thirdPartWeightAndNoteUseLegacyKeyAndPreserveOtherParts() {
         configure(exercise = "triple"); scrollTo("Élite"); compose.onNodeWithText("Élite").performClick()

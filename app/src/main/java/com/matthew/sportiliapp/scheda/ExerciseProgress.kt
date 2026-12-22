@@ -287,7 +287,7 @@ internal fun TimeProgressChart(
 // ---------------------------------------------------------------------------
 
 @Composable
-internal fun DeltaPill(delta: Double?, withUnit: Boolean = false) {
+internal fun DeltaPill(delta: Double?, withUnit: Boolean = false, suffix: String = "") {
     if (delta == null) return
     val up = delta > 0.05
     Surface(
@@ -295,7 +295,7 @@ internal fun DeltaPill(delta: Double?, withUnit: Boolean = false) {
         color = if (up) MaterialTheme.sportiliStatusColors.successContainer else MaterialTheme.colorScheme.surfaceVariant,
         contentColor = if (up) MaterialTheme.sportiliStatusColors.onSuccessContainer else MaterialTheme.colorScheme.onSurfaceVariant
     ) {
-        Text(signedKg(delta) + if (withUnit && abs(delta) >= 0.05) " kg" else "", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold,
+        Text(signedKg(delta) + (if (withUnit && abs(delta) >= 0.05) " kg" else "") + suffix, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold,
             modifier = Modifier.padding(horizontal = 10.dp, vertical = 3.dp))
     }
 }

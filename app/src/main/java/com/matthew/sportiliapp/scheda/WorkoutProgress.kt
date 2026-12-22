@@ -22,7 +22,6 @@ import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material.icons.filled.PlayArrow
-import androidx.compose.ui.graphics.luminance
 import com.matthew.sportiliapp.ui.theme.OnBrandAccent
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
@@ -50,7 +49,10 @@ import com.matthew.sportiliapp.model.Giorno
 import com.matthew.sportiliapp.model.Scheda
 import com.matthew.sportiliapp.model.SchedaChangeRequestSchedule
 import com.matthew.sportiliapp.ui.theme.BrandAccent
+import com.matthew.sportiliapp.ui.theme.heroColors
 import com.matthew.sportiliapp.ui.theme.sportiliStatusColors
+import com.matthew.sportiliapp.model.ActiveWorkout
+import com.matthew.sportiliapp.nativefeatures.workoutSummary
 import java.text.SimpleDateFormat
 import java.util.Calendar
 import java.util.Date
@@ -122,6 +124,7 @@ private fun statusPill(status: WorkoutStatus): StatusPill {
 }
 
 /** Dark hero card: next workout, week of the program and the main action. */
+@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 @Composable
 internal fun WorkoutProgressCard(
     scheda: Scheda,
@@ -130,15 +133,14 @@ internal fun WorkoutProgressCard(
     isRequesting: Boolean,
     requestError: String?,
     onOpenDay: (String) -> Unit,
-    onRequestNewWorkout: () -> Unit
+    onRequestNewWorkout: () -> Unit,
+    /** Workout in progress on [nextDay], if any. */
+    active: ActiveWorkout? = null
 ) {
     val progress = workoutProgress(scheda)
     val isRunning = status == WorkoutStatus.Active || status == WorkoutStatus.Expiring
-    val dark = MaterialTheme.colorScheme.background.luminance() < 0.5f
-    val container = if (dark) MaterialTheme.colorScheme.surfaceContainerHigh else Color(0xFF211A15)
-    val onContainer = if (dark) MaterialTheme.colorScheme.onSurface else Color.White
-    val muted = if (dark) MaterialTheme.colorScheme.onSurfaceVariant else Color(0xFFD8C3B3)
-    val label = if (dark) MaterialTheme.colorScheme.primary else Color(0xFFF2C79A)
+    val (container, onContainer, muted, label) = MaterialTheme.heroColors
+    val running = active?.takeIf { isRunning && nextDay != null }
     Surface(
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(24.dp),
@@ -146,16 +148,19 @@ internal fun WorkoutProgressCard(
         contentColor = onContainer
     ) {
         Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            // The week moves to its own line when large text leaves no room for both.
+            androidx.compose.foundation.layout.FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween,
+                verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(
                     when {
+                        running != null -> if (running.isFinished) "Allenamento completato" else "Allenamento in corso"
                         isRunning && nextDay != null -> "Prossimo allenamento"
                         status == WorkoutStatus.Requested -> "Richiesta inviata"
                         status == WorkoutStatus.Expired -> "Scheda terminata"
                         else -> "La tua scheda"
                     },
                     style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold, color = label,
-                    modifier = Modifier.weight(1f).semantics { heading() }
+                    modifier = Modifier.padding(vertical = 4.dp).semantics { heading() }
                 )
                 if (progress != null && isRunning) {
                     Text(
@@ -166,6 +171,7 @@ internal fun WorkoutProgressCard(
                             .padding(horizontal = 10.dp, vertical = 4.dp),
                         style = MaterialTheme.typography.labelMedium,
                         color = if (status == WorkoutStatus.Expiring) MaterialTheme.sportiliStatusColors.onWarningContainer else Color(0xFFFFDEA5),
+                        maxLines = 1,
                         fontWeight = FontWeight.SemiBold
                     )
                 }
@@ -177,14 +183,23 @@ internal fun WorkoutProgressCard(
                 Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     Text(day.name, style = MaterialTheme.typography.headlineSmall.copy(fontSize = 26.sp), fontWeight = FontWeight.Bold)
                     Text(
-                        listOf(getGruppiString(day), if (count == 1) "1 esercizio" else "$count esercizi")
-                            .filter { it.isNotBlank() }.joinToString(" · "),
+                        running?.let(::workoutSummary)
+                            ?: listOf(getGruppiString(day), if (count == 1) "1 esercizio" else "$count esercizi")
+                                .filter { it.isNotBlank() }.joinToString(" · "),
                         style = MaterialTheme.typography.bodyMedium, color = muted, maxLines = 2, overflow = TextOverflow.Ellipsis
                     )
                 }
             }
 
-            if (progress != null) {
+            if (running != null) {
+                LinearProgressIndicator(
+                    progress = { running.completed.toFloat() / running.total.coerceAtLeast(1) },
+                    modifier = Modifier.fillMaxWidth().height(8.dp).clip(RoundedCornerShape(4.dp)),
+                    color = BrandAccent,
+                    trackColor = muted.copy(alpha = 0.28f),
+                    drawStopIndicator = {}
+                )
+            } else if (progress != null) {
                 WeekSegments(progress, finished = status == WorkoutStatus.Expired || status == WorkoutStatus.Requested,
                     track = muted.copy(alpha = 0.28f))
             }
@@ -197,7 +212,7 @@ internal fun WorkoutProgressCard(
             }
 
             if (isRunning && nextDay != null) {
-                NextWorkoutButton(nextDay.second.name) { onOpenDay(nextDay.first) }
+                NextWorkoutButton(nextDay.second.name, resume = running != null) { onOpenDay(nextDay.first) }
             }
             if (status == WorkoutStatus.Expired) {
                 Button(
@@ -218,7 +233,8 @@ internal fun WorkoutProgressCard(
                     requestError,
                     style = MaterialTheme.typography.bodySmall,
                     fontWeight = FontWeight.SemiBold,
-                    color = if (dark) MaterialTheme.colorScheme.error else Color(0xFFFFB4AB)
+                    // The card is dark in both themes.
+                    color = Color(0xFFFFB4AB)
                 )
             }
         }
@@ -266,12 +282,12 @@ private fun WeekSegments(progress: WorkoutProgress, finished: Boolean, track: Co
 }
 
 @Composable
-private fun NextWorkoutButton(dayName: String, onOpen: () -> Unit) {
+private fun NextWorkoutButton(dayName: String, resume: Boolean, onOpen: () -> Unit) {
     Surface(
         onClick = onOpen,
         // One spoken label; also keeps the day name unique for text lookups in the day list below.
         modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp).clearAndSetSemantics {
-            contentDescription = "Prossimo allenamento: $dayName"
+            contentDescription = (if (resume) "Continua allenamento: " else "Prossimo allenamento: ") + dayName
             role = Role.Button
             onClick { onOpen(); true }
         },
@@ -286,7 +302,7 @@ private fun NextWorkoutButton(dayName: String, onOpen: () -> Unit) {
         ) {
             Icon(Icons.Filled.PlayArrow, contentDescription = null)
             Spacer(Modifier.width(8.dp))
-            Text("Inizia allenamento", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+            Text(if (resume) "Continua allenamento" else "Apri giornata", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
         }
     }
 }

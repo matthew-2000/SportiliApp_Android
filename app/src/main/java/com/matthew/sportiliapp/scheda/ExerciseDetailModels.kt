@@ -39,7 +39,6 @@ import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.DateRange
 import androidx.compose.material.icons.filled.Delete
-import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.CardDefaults
@@ -134,12 +133,6 @@ internal data class WeightLogRecord(
     val weight: Double,
     val timestamp: Long
 )
-
-internal sealed class WeightDialogMode {
-    object Hidden : WeightDialogMode()
-    object Create : WeightDialogMode()
-    data class Edit(val record: WeightLogRecord) : WeightDialogMode()
-}
 
 internal data class WeightHistoryEntry(val single: WeightLogRecord? = null, val session: WorkoutWeightSession? = null) {
     val id get() = single?.let { "single_${it.id}" } ?: "session_${session!!.id}"

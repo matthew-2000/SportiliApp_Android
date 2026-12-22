@@ -31,7 +31,10 @@ import com.matthew.sportiliapp.model.Scheda
 import com.matthew.sportiliapp.model.SchedaChangeRequestSchedule
 import com.matthew.sportiliapp.model.SchedaViewModel
 import com.matthew.sportiliapp.model.WorkoutIssueReport
+import com.matthew.sportiliapp.model.ActiveWorkout
+import com.matthew.sportiliapp.nativefeatures.CurrentWorkoutStore
 import com.matthew.sportiliapp.nativefeatures.WorkoutSurface
+import androidx.compose.runtime.collectAsState
 import com.matthew.sportiliapp.newadmin.di.ManualInjection
 import com.matthew.sportiliapp.ui.theme.SportiliAppTheme
 import kotlinx.coroutines.launch
@@ -57,6 +60,7 @@ fun SchedaScreen(navController: NavHostController, viewModel: SchedaViewModel) {
     val isLoading by viewModel.isLoading.observeAsState(true)
     val isOfflineMode by viewModel.isOfflineMode.observeAsState(false)
     val userCode = viewModel.getCurrentUserCode().orEmpty()
+    val activeWorkout by CurrentWorkoutStore.value.collectAsState()
 
     var isCodeVisible by rememberSaveable { mutableStateOf(false) }
     var isRequesting by remember { mutableStateOf(false) }
@@ -82,7 +86,8 @@ fun SchedaScreen(navController: NavHostController, viewModel: SchedaViewModel) {
     }
 
     Scaffold(
-        topBar = { TopAppBar(title = { }) }
+        // The shell around the tabs already leaves room for the system bars.
+        contentWindowInsets = androidx.compose.foundation.layout.WindowInsets(0, 0, 0, 0)
     ) { padding ->
         val refreshing = isLoading && scheda != null
         androidx.compose.material3.pulltorefresh.PullToRefreshBox(
@@ -104,6 +109,7 @@ fun SchedaScreen(navController: NavHostController, viewModel: SchedaViewModel) {
             onToggleCodeVisibility = { isCodeVisible = !isCodeVisible },
             onRetry = viewModel::refresh,
             lastOpenedDayId = lastOpenedDayId,
+            activeWorkout = activeWorkout,
             onOpenDay = { id ->
                 scheda?.giorni?.get(id)?.let { WorkoutSurface.save(context, id, it, scheda) }
                 lastOpenedDayId = id
@@ -298,7 +304,8 @@ internal fun SchedaOverviewContent(
     onRetry: () -> Unit,
     onOpenDay: (String) -> Unit,
     onRequestNewWorkout: () -> Unit,
-    lastOpenedDayId: String? = null
+    lastOpenedDayId: String? = null,
+    activeWorkout: ActiveWorkout? = null
 ) {
     when {
         isLoading && scheda == null -> LoadingState(modifier)
@@ -331,7 +338,8 @@ internal fun SchedaOverviewContent(
             onRetry = onRetry,
             onOpenDay = onOpenDay,
             onRequestNewWorkout = onRequestNewWorkout,
-            lastOpenedDayId = lastOpenedDayId
+            lastOpenedDayId = lastOpenedDayId,
+            activeWorkout = activeWorkout
         )
     }
 }
@@ -351,16 +359,17 @@ private fun WorkoutOverview(
     onRetry: () -> Unit,
     onOpenDay: (String) -> Unit,
     onRequestNewWorkout: () -> Unit,
-    lastOpenedDayId: String?
+    lastOpenedDayId: String?,
+    activeWorkout: ActiveWorkout?
 ) {
     val days = scheda.giorni.entries.toList()
     val status = workoutStatus(scheda)
-    val nextKey = nextDayKey(days.map { it.key }, lastOpenedDayId)
+    val nextKey = activeWorkout?.dayId?.takeIf(scheda.giorni::containsKey) ?: nextDayKey(days.map { it.key }, lastOpenedDayId)
     val nextDay = days.firstOrNull { it.key == nextKey }?.let { it.key to it.value }
 
     LazyColumn(
         modifier = modifier.fillMaxSize(),
-        contentPadding = PaddingValues(start = 16.dp, top = 0.dp, end = 16.dp, bottom = 16.dp),
+        contentPadding = PaddingValues(start = 16.dp, top = 12.dp, end = 16.dp, bottom = 16.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
         item {
@@ -395,7 +404,8 @@ private fun WorkoutOverview(
                 isRequesting = isRequesting,
                 requestError = requestError,
                 onOpenDay = onOpenDay,
-                onRequestNewWorkout = onRequestNewWorkout
+                onRequestNewWorkout = onRequestNewWorkout,
+                active = activeWorkout?.takeIf { it.dayId == nextKey }
             )
         }
         item {
