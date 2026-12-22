@@ -57,6 +57,12 @@ data class ActiveWorkout(
         return NextSet(exercise, exercise.checks[index], if (exercise.hasSets) index + 1 else null, exercise.checks.size)
     }
 
+    /** The same workout on the day as it is now in [plan]; null when that day is gone. */
+    fun reconciled(code: String, plan: Scheda?): ActiveWorkout? {
+        val day = plan?.giorni?.entries?.firstOrNull { (id, _) -> scope(code, plan, id) == scope }?.value ?: return null
+        return copy(name = day.name, exercises = workoutExercises(day))
+    }
+
     /** Null when nothing was ticked: a workout opened and closed is not a workout. */
     fun historyEntry(endedAt: Long): WorkoutHistoryEntry? {
         if (completed == 0 && completedSets == 0 || owner.isEmpty()) return null

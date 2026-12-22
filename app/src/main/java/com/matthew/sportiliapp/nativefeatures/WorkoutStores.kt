@@ -55,11 +55,11 @@ object CurrentWorkoutStore {
         return entry
     }
 
-    /** Closes a workout whose day is no longer in the plan. */
+    /** Follows the trainer's changes to the day, for the notification, the widget and the history; closes the workout if the day is gone. */
     fun reconcile(c: Context, code: String, plan: Scheda?) {
         val current = state.value ?: return
-        val present = plan?.giorni?.keys?.any { ActiveWorkout.scope(code, plan, it) == current.scope } == true
-        if (!present) finish(c)
+        val updated = current.reconciled(code, plan)
+        if (updated == null) finish(c) else if (updated != current) save(c, updated)
     }
 
     private fun archive(c: Context): WorkoutHistoryEntry? =

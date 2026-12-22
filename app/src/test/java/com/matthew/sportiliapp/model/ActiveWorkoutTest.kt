@@ -66,6 +66,20 @@ class ActiveWorkoutTest {
         assertEquals(1, workout.toggle(flyes.checks).historyEntry(2_000)!!.exercisesDone)
     }
 
+    @Test fun trainerChangesReachTheRunningWorkout() {
+        fun plan(vararg days: Pair<String, Giorno>) = Scheda("2026-12-01", 6, giorni = linkedMapOf(*days))
+        val running = workout.toggle(bench.checks).toggle(flyes.checks)
+        assertEquals(running, running.reconciled("AB12CD", plan("day-a" to day)))
+        val shorter = day.copy(gruppiMuscolari = day.gruppiMuscolari - "gambe")
+        val updated = running.reconciled("AB12CD", plan("day-a" to shorter))!!
+        assertTrue(updated.isFinished)
+        assertNull(updated.nextSet())
+        assertTrue(updated.historyEntry(61_000)!!.isComplete)
+        assertNull(running.reconciled("AB12CD", plan("day-b" to day)))
+        assertNull(running.reconciled("ALTRO", plan("day-a" to day)))
+        assertNull(running.reconciled("AB12CD", null))
+    }
+
     @Test fun savedStateSurvivesAJsonRoundTrip() {
         val value = workout.toggle(bench.checks)
         val restored = Gson().fromJson(Gson().toJson(value), ActiveWorkout::class.java)
